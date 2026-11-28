@@ -26,6 +26,7 @@ worked on.
 | `--library LIBRARY` | The library the module is in, when more than one has a module of that name. A library is named `package`, or `package:sublibrary`. |
 | `-o DIR`, `--output DIR` | Where to write the documentation. `haddock-module` in the build directory by default. |
 | `--no-build` | Never build the library first. |
+| `--watch` | Keep running, and document the module again each time its source file changes. |
 | `--with-haddock PATH` | The haddock to run. The one beside the compiler by default. |
 | `--haddock-option OPTION` | Another option for haddock. Can be repeated. |
 | `--builddir DIR` | The build directory to use, as for cabal. |
@@ -45,6 +46,31 @@ project, in `cabal.project.local`:
 ```
 build-info: True
 ```
+
+## Watching
+
+```
+cabal haddock-module --watch Data.Thing
+```
+
+documents the module, then again each time its source file is saved, until it
+is interrupted. It prints where the page is, then a line for each time with
+how long it took:
+
+```
+/path/to/project/dist-newstyle/haddock-module/Data-Thing.html
+Data.Thing: 0.47s
+Data.Thing: failed
+Data.Thing: 0.46s
+```
+
+A failure, which haddock explains above the line, doesn't end it, as a module
+is often saved in a state that doesn't compile. The page isn't reloaded in a
+browser.
+
+The file is looked at ten times a second. A change to another module of the
+library doesn't set it off, but is picked up, with a build, the next time the
+module is saved.
 
 ## When it builds
 

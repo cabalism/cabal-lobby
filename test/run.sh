@@ -226,4 +226,30 @@ if ! $accept; then
   makes no "doesn't make it again after that"
 fi
 
+# With --watch it documents the module again each time its source changes,
+# says how long each time took, and carries on after a failure. The module is
+# saved unchanged, saved so that it doesn't compile, and put back.
+if ! $accept; then
+  source=$project/libs/alpha/src/Alpha.hs
+  (cd "$project" && cabal haddock-module Alpha) > /dev/null 2>&1
+  cp "$source" "$work/Alpha.hs"
+  (cd "$project" && timeout 12 cabal haddock-module --watch Alpha) > "$work/watched" 2> "$log" &
+  watcher=$!
+  sleep 3
+  touch "$source"
+  sleep 2
+  echo 'this is not Haskell' >> "$source"
+  sleep 2
+  cp "$work/Alpha.hs" "$source"
+  sleep 2
+  wait $watcher || true
+  if normalise < "$work/watched" | sed -E 's/: [0-9]+\.[0-9]+s$/: <time>/' | diff -u "$here/expected/haddock-module-watch.txt" -; then
+    echo "OK haddock-module --watch"
+  else
+    echo "FAIL haddock-module --watch"
+    cat "$log"
+    failed=1
+  fi
+fi
+
 exit $failed

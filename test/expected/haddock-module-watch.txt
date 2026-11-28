@@ -1,0 +1,5 @@
+<project>/dist-newstyle/haddock-module/Alpha.html
+Alpha: <time>
+Alpha: <time>
+Alpha: failed
+Alpha: <time>

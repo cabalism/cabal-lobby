@@ -18,7 +18,8 @@
 -- information that cabal writes when it builds with @--enable-build-info@.
 module Main (main) where
 
-import Control.Exception (finally)
+import Control.Concurrent (threadDelay)
+import Control.Exception (finally, try)
 import Control.Monad (filterM, forM, forM_, unless, when)
 import Data.Aeson (Value, eitherDecodeFileStrict, eitherDecodeStrict)
 import Data.Aeson.Key qualified as Key
@@ -28,6 +29,8 @@ import Data.Char (isSpace)
 import Data.List (intercalate, isPrefixOf, stripPrefix)
 import Data.List qualified as List
 import Data.Maybe (catMaybes, fromMaybe, isJust, listToMaybe)
+import GHC.Clock (getMonotonicTime)
+import Numeric (showFFloat)
 import Options.Applicative qualified as O
 import System.Directory
   ( canonicalizePath
@@ -54,7 +57,7 @@ import System.FilePath
   , (<.>)
   , (</>)
   )
-import System.IO (hClose, hPutStr, hPutStrLn, stderr)
+import System.IO (hClose, hFlush, hPutStr, hPutStrLn, stderr, stdout)
 import System.Process
 
 -------------------------------------------------------------------------------
@@ -66,6 +69,7 @@ data Options = Options
   , optLibrary :: Maybe String
   , optOutput :: Maybe FilePath
   , optNoBuild :: Bool
+  , optWatch :: Bool
   , optHaddock :: Maybe FilePath
   , optHaddockOptions :: [String]
   , optBuildDir :: Maybe FilePath
@@ -97,6 +101,10 @@ options =
     <*> O.switch
       ( O.long "no-build"
           <> O.help "Never build the library first. Without this it is built when something other than the module has changed since it was last built."
+      )
+    <*> O.switch
+      ( O.long "watch"
+          <> O.help "Keep running, and document the module again each time its source file changes"
       )
     <*> O.optional
       ( O.strOption $
@@ -554,14 +562,20 @@ replace old new = go
     go s@(c : cs) = maybe (c : go cs) ((new ++) . go) $ stripPrefix old s
 
 -------------------------------------------------------------------------------
--- Main
+-- Documenting
 -------------------------------------------------------------------------------
 
-main :: IO ()
-main = do
-  args <- withoutOwnName <$> getArgs
-  opts <- O.handleParseResult $ O.execParserPure O.defaultPrefs (O.info (options O.<**> O.helper) description) args
+-- | A module that has been documented.
+data Documented = Documented
+  { documentedModule :: String
+  , documentedSource :: FilePath
+  , documented :: FilePath
+  -- ^ The page that was written.
+  }
 
+-- | Document the module once.
+document :: Options -> IO Documented
+document opts = do
   libraries <- metadata opts
   found <- owners libraries $ optTarget opts
   (library, modul) <- case [o | o@(l, _) <- found, maybe True (== libName l) $ optLibrary opts] of
@@ -612,11 +626,13 @@ main = do
           ++ [source]
       )
       ""
-  putStrLn $ out </> map (\c -> if c == '.' then '-' else c) modul <.> "html"
+  pure
+    Documented
+      { documentedModule = modul
+      , documentedSource = source
+      , documented = out </> map (\c -> if c == '.' then '-' else c) modul <.> "html"
+      }
   where
-    withoutOwnName ("haddock-module" : rest) = rest
-    withoutOwnName args = args
-
     tool beside name = do
       there <- doesFileExist $ beside </> name
       onPath <- findExecutable name
@@ -628,6 +644,66 @@ main = do
     removeIfThere dir = do
       there <- doesDirectoryExist dir
       when there $ removeDirectoryRecursive dir
+
+-- | Document the module, and again each time its source file changes, until
+-- interrupted.
+--
+-- The file is looked at ten times a second. That needs nothing more than
+-- what is here already, and the wait is small beside the time it takes to
+-- document the module.
+--
+-- A failure doesn't end it, as the module is often saved in a state that
+-- doesn't compile.
+watch :: Options -> IO ()
+watch opts = do
+  -- This first time a failure does end it, as there is then nothing to
+  -- watch.
+  started <- getMonotonicTime
+  first <- document opts
+  finished <- getMonotonicTime
+  putStrLn $ documented first
+  report first . Just $ finished - started
+  hFlush stdout
+  go first =<< changed (documentedSource first)
+  where
+    go first seen = do
+      threadDelay 100000
+      now <- changed $ documentedSource first
+      if now == seen
+        then go first seen
+        else do
+          started <- getMonotonicTime
+          outcome <- try $ document opts
+          finished <- getMonotonicTime
+          report first $ case outcome of
+            Right _ -> Just $ finished - started
+            Left (_ :: ExitCode) -> Nothing
+          hFlush stdout
+          go first now
+
+    -- When the file was last changed, or nothing while it isn't there, as it
+    -- isn't for a moment when an editor saves by writing a new file.
+    changed file = do
+      there <- doesFileExist file
+      if there then Just <$> getModificationTime file else pure Nothing
+
+    report first taken =
+      putStrLn $ documentedModule first ++ ": " ++ maybe "failed" (\seconds -> showFFloat (Just 2) seconds "s") taken
+
+-------------------------------------------------------------------------------
+-- Main
+-------------------------------------------------------------------------------
+
+main :: IO ()
+main = do
+  args <- withoutOwnName <$> getArgs
+  opts <- O.handleParseResult $ O.execParserPure O.defaultPrefs (O.info (options O.<**> O.helper) description) args
+  if optWatch opts
+    then watch opts
+    else putStrLn . documented =<< document opts
+  where
+    withoutOwnName ("haddock-module" : rest) = rest
+    withoutOwnName args = args
 
     description =
       O.fullDesc
