@@ -35,20 +35,25 @@ import System.Directory
   , doesDirectoryExist
   , doesFileExist
   , findExecutable
+  , getModificationTime
+  , listDirectory
   , makeAbsolute
   , removeDirectoryRecursive
+  , renameFile
   )
 import System.Environment (getArgs, lookupEnv)
 import System.Exit (ExitCode (..), die)
 import System.FilePath
   ( dropExtension
+  , equalFilePath
   , makeRelative
   , splitDirectories
   , takeDirectory
+  , takeExtension
   , (<.>)
   , (</>)
   )
-import System.IO (hClose, hPutStr, stderr)
+import System.IO (hClose, hPutStr, hPutStrLn, stderr)
 import System.Process
 
 -------------------------------------------------------------------------------
@@ -90,7 +95,7 @@ options =
       )
     <*> O.switch
       ( O.long "no-build"
-          <> O.help "Don't build the library first. It has to have been built with --enable-build-info."
+          <> O.help "Never build the library first. Without this it is built when something other than the module has changed since it was last built."
       )
     <*> O.optional
       ( O.strOption $
@@ -179,6 +184,8 @@ data Library = Library
   , libExposed :: [String]
   , libOther :: [String]
   , libBuildInfo :: FilePath
+  , libCabalFile :: FilePath
+  , libUnitId :: String
   , libClosure :: [String]
   -- ^ The ids of the units it depends on, directly and through others.
   }
@@ -199,6 +206,7 @@ metadata opts = do
       packages <- o .: key "packages"
       fmap concat . forM (packages :: [Value]) . withObject "package" $ \p -> do
         package <- p .: key "name"
+        cabalFile <- p .: key "cabal-file"
         described <- p .: key "libraries"
         forM (described :: [Value]) . withObject "library" $ \l ->
           Library
@@ -210,6 +218,8 @@ metadata opts = do
             <*> l .: key "exposed-modules"
             <*> l .: key "other-modules"
             <*> l .: key "build-info-file"
+            <*> pure cabalFile
+            <*> l .: key "unit-id"
             <*> l .: key "dependency-closure"
 
 -- | The libraries that have a module, with the module's name. The module is
@@ -254,6 +264,67 @@ splitOn :: Char -> String -> [String]
 splitOn separator s = case break (== separator) s of
   (part, _ : rest) -> part : splitOn separator rest
   (part, []) -> [part]
+
+-- | Whether the library has to be built before a module of it is
+-- documented.
+--
+-- The module is documented from its source against the rest of the library
+-- as it is built. So a change to the module alone doesn't call for a build,
+-- which would compile it and every module that depends on it only for
+-- haddock to go through it again. What does is a change to anything else
+-- that goes into the library since it was last built: the other source files
+-- of it and of the local libraries it depends on, their @.cabal@ files, and
+-- the project files.
+--
+-- When it was last built is the later of two times. One is that of its build
+-- information, which cabal writes as it starts to build. The other is that
+-- of a file of our own, as cabal doesn't write the build information again
+-- when it is asked to build and finds nothing to do, which is what happens
+-- when a file is saved without a change to what is in it.
+needsBuild :: Options -> [Library] -> Library -> FilePath -> IO Bool
+needsBuild opts libraries library source = do
+  recorded <- doesFileExist $ libBuildInfo library
+  if not recorded
+    then pure True
+    else do
+      checked <- doesFileExist $ buildStamp library
+      built <- fmap maximum . traverse getModificationTime $ libBuildInfo library : [buildStamp library | checked]
+      sources <- concat <$> traverse sourcesOf (library : dependedOn)
+      present <- filterM doesFileExist $ map libCabalFile (library : dependedOn) ++ projectFiles
+      let inputs = filter (not . equalFilePath source) sources ++ present
+      anyM (fmap (> built) . getModificationTime) inputs
+  where
+    dependedOn = [l | l <- libraries, libUnitId l `elem` libClosure library]
+    project = fromMaybe "cabal.project" $ optProjectFile opts
+    projectFiles = [project, project <.> "local", project <.> "freeze"]
+    sourcesOf l = concat <$> traverse (sourceFilesUnder . (libSourceDir l </>)) (libSourceDirs l)
+
+    anyM _ [] = pure False
+    anyM test (x : xs) = test x >>= \yes -> if yes then pure True else anyM test xs
+
+-- | A file whose time is when cabal was last asked to build the library and
+-- did, or found nothing to do.
+buildStamp :: Library -> FilePath
+buildStamp library = takeDirectory (libBuildInfo library) </> "haddock-module-built"
+
+-- | The files under a directory that are source for the compiler or for a
+-- preprocessor. A source directory can be the directory of the package, with
+-- much else in it, so build directories are passed over.
+sourceFilesUnder :: FilePath -> IO [FilePath]
+sourceFilesUnder dir = do
+  there <- doesDirectoryExist dir
+  if not there
+    then pure []
+    else do
+      entries <- listDirectory dir
+      fmap concat . forM entries $ \entry -> do
+        let path = dir </> entry
+        isDir <- doesDirectoryExist path
+        if isDir
+          then if "dist-" `isPrefixOf` entry || "." `isPrefixOf` entry then pure [] else sourceFilesUnder path
+          else pure [path | takeExtension entry `elem` sourceExtensions]
+  where
+    sourceExtensions = map ('.' :) ["hs", "lhs", "hs-boot", "lhs-boot", "hsig", "lhsig", "hsc", "chs", "x", "y", "ly", "gc", "cpphs"]
 
 -------------------------------------------------------------------------------
 -- How the library is built
@@ -429,9 +500,17 @@ main = do
   source <- sourceFile library modul
 
   cabal <- cabalExecutable
-  unless (optNoBuild opts) $ do
+  build <- if optNoBuild opts then pure False else needsBuild opts libraries library source
+  when build $ do
     let target = libPackage library ++ ":lib:" ++ fromMaybe (libPackage library) (libSublibrary library)
+        stamp = buildStamp library
+    hPutStrLn stderr $ "haddock-module: building " ++ libName library
+    -- The time is from before the build, so that a change made during it
+    -- counts as one since. It is kept only if the build succeeds.
+    stampable <- doesDirectoryExist $ takeDirectory stamp
+    when stampable $ writeFile (stamp <.> "new") ""
     run cabal (["build", "-v0", "--enable-build-info"] ++ buildOptions opts ++ optCabalOptions opts ++ [target]) ""
+    when stampable $ renameFile (stamp <.> "new") stamp
   built <- readBuilt library
 
   -- The tools that go with the compiler are beside it.

@@ -113,6 +113,38 @@ if ! $accept; then
   fi
 fi
 
+# It builds the library first only when something other than the module has
+# changed since the library was last built, and says so when it does.
+#
+# builds EXPECTED NAME MODULE: document a module and compare whether it built
+# the library, yes or no, with what is expected.
+builds() {
+  local expected=$1 name=$2 actual=no
+  (cd "$project" && cabal haddock-module "$3") > /dev/null 2> "$log"
+  grep -q 'haddock-module: building' "$log" && actual=yes
+  if [ "$actual" = "$expected" ]; then
+    echo "OK haddock-module $name"
+  else
+    echo "FAIL haddock-module $name: built the library: $actual, expected: $expected"
+    cat "$log"
+    failed=1
+  fi
+}
+
+if ! $accept; then
+  builds no "doesn't build when nothing has changed" Alpha
+  touch "$project/libs/alpha/src/Alpha.hs"
+  builds no "doesn't build when only the module has changed" Alpha
+  touch "$project/libs/alpha/src/Alpha/Private.hs"
+  builds yes "builds when another module of the library has changed" Alpha
+  builds no "doesn't build again" Alpha
+  builds yes "builds a library that hasn't been built this way" Beta
+  touch "$project/libs/alpha/src/Alpha.hs"
+  builds yes "builds when a library it depends on has changed" Beta
+  touch "$project/libs/beta/beta.cabal"
+  builds yes "builds when the .cabal file has changed" Beta
+fi
+
 # It links to the documentation of a package the module's library depends
 # on, once that package has been documented. Beta uses a type of alpha.
 if ! $accept; then

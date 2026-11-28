@@ -25,7 +25,7 @@ worked on.
 |---|---|
 | `--library LIBRARY` | The library the module is in, when more than one has a module of that name. A library is named `package`, or `package:sublibrary`. |
 | `-o DIR`, `--output DIR` | Where to write the documentation. `haddock-module` in the build directory by default. |
-| `--no-build` | Don't build the library first. |
+| `--no-build` | Never build the library first. |
 | `--with-haddock PATH` | The haddock to run. The one beside the compiler by default. |
 | `--haddock-option OPTION` | Another option for haddock. Can be repeated. |
 | `--builddir DIR` | The build directory to use, as for cabal. |
@@ -46,23 +46,38 @@ project, in `cabal.project.local`:
 build-info: True
 ```
 
+## When it builds
+
+The module is documented from its source, against the rest of the library as
+it is built. So the library is built first only when something other than the
+module has changed since it was last built: another source file of the
+library or of a local library it depends on, a `.cabal` file of theirs, or the
+project file. It says so when it builds.
+
+After a change to the module alone nothing is built. That is the usual case,
+of looking at the documentation being written, and a build then would compile
+the module and every module that depends on it only for haddock to go through
+the module again.
+
 ## How long it takes
 
-About a second for a module of a library that is already built, however many
-other modules it depends on. With the 136 modules of `Cabal-syntax`, with
-GHC 9.14.1:
+Well under a second for a module of a library that is already built, however
+many other modules it depends on. With
+`Distribution.PackageDescription.Parsec`, which depends on most of the 136
+modules of `Cabal-syntax`, with GHC 9.14.1:
 
-| Module | | with `--no-build` |
-|---|---|---|
-| `Distribution.Types.Version`, which depends on few | 1.0 s | 0.75 s |
-| `Distribution.PackageDescription.Parsec`, which depends on most | 0.95 s | 0.8 s |
+| | |
+|---|---|
+| Nothing has changed | 0.7 s |
+| The module has changed | 0.7 s |
+| Another module has changed, so the library is built | as long as the build takes, then 0.7 s |
 
-Of that, haddock itself takes about 0.4 s, asking `cabal metadata` 0.2 s, and
-having cabal find that there is nothing to build 0.3 s.
+Of the 0.7 s, haddock itself takes about 0.4 s and asking `cabal metadata`
+0.2 s. For comparison, `cabal build` after a change to that module takes
+5.4 s.
 
-Running haddock on the same two modules with their siblings found from
-source, as `cabal haddock` has it do, takes 2.1 s and 4.5 s for haddock
-alone.
+Running haddock on the module with its siblings found from source, as
+`cabal haddock` has it do, takes 4.5 s for haddock alone.
 
 ## How it works
 
@@ -107,8 +122,10 @@ the unit's documentation is.
   packages it depends on, where there is some. For a local package that is
   once `cabal haddock` has been run for it. For others it is when they were
   installed with their documentation, with `documentation: True`.
-- The module's siblings are as they were last built. A change to a sibling is
-  picked up because the library is built first, unless `--no-build` is given.
+- What counts as a change that needs a build is a newer source file, `.cabal`
+  file or project file. A change to something else that goes into the
+  library, such as a C source or a file a project file imports, isn't seen.
+  Run `cabal build` after one.
 - Options for the compiler that aren't in the `.cabal` file, such as
   `ghc-options` given in the project file or on the command line, aren't in
   cabal's build information, so the module is documented without them.
