@@ -61,20 +61,19 @@ the module again.
 
 ## How long it takes
 
-Well under a second for a module of a library that is already built, however
+About half a second for a module of a library that is already built, however
 many other modules it depends on. With
 `Distribution.PackageDescription.Parsec`, which depends on most of the 136
 modules of `Cabal-syntax`, with GHC 9.14.1:
 
 | | |
 |---|---|
-| Nothing has changed | 0.7 s |
-| The module has changed | 0.7 s |
-| Another module has changed, so the library is built | as long as the build takes, then 0.7 s |
+| Nothing has changed | 0.5 s |
+| The module has changed | 0.5 s |
+| Another module has changed, so the library is built | as long as the build takes, then 0.5 s |
 
-Of the 0.7 s, haddock itself takes about 0.4 s and asking `cabal metadata`
-0.2 s. For comparison, `cabal build` after a change to that module takes
-5.4 s.
+Of the 0.5 s, haddock itself takes about 0.4 s. For comparison, `cabal build`
+after a change to that module takes 5.4 s.
 
 Running haddock on the module with its siblings found from source, as
 `cabal haddock` has it do, takes 4.5 s for haddock alone.
@@ -106,6 +105,11 @@ small database with all its modules exposed.
 Which library a module is in, where its source is and what it depends on is
 asked of `cabal metadata`. None of cabal's libraries are linked.
 
+What `cabal metadata` says is kept in the build directory and used again for
+as long as it would say the same: while the options are the same and neither
+the project files, the `.cabal` files of the local packages nor cabal's plan
+have changed. Asking takes a fifth of a second.
+
 For links, each unit the library depends on, directly or through others, is
 looked up in the package databases the library is built with. A package
 database is a directory with a file for each unit, and that file says where
@@ -126,6 +130,12 @@ the unit's documentation is.
   file or project file. A change to something else that goes into the
   library, such as a C source or a file a project file imports, isn't seen.
   Run `cabal build` after one.
+- What `cabal metadata` says is asked for again when a project file, a
+  `.cabal` file of a local package or cabal's plan changes. A package added to
+  the project without a change to one of those, by a file that matches a
+  pattern in the project file, isn't seen until one of them changes. Nor is
+  a change of the compiler that is found on the path. Delete
+  `haddock-module-metadata.json` in the build directory to have it ask.
 - Options for the compiler that aren't in the `.cabal` file, such as
   `ghc-options` given in the project file or on the command line, aren't in
   cabal's build information, so the module is documented without them.

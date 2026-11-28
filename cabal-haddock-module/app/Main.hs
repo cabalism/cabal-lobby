@@ -193,14 +193,51 @@ data Library = Library
 key :: String -> Key.Key
 key = Key.fromString
 
+-- | The libraries of the local packages of the project.
+--
+-- What @cabal metadata@ says is kept, and used again for as long as it would
+-- say the same. Asking takes a fifth of a second, a good part of what it
+-- takes to document a module. It would say the same while it is asked with
+-- the same options and nothing it goes by has changed since: the project
+-- files, the @.cabal@ files of the local packages, and cabal's plan, which
+-- cabal writes again when it plans something else.
 metadata :: Options -> IO [Library]
 metadata opts = do
-  cabal <- cabalExecutable
-  printed <- output cabal $ ["metadata"] ++ buildOptions opts ++ map ("--cabal-option=" ++) (optCabalOptions opts)
-  case printed of
-    Nothing -> die "haddock-module: cabal metadata failed. Is cabal-metadata on the path?"
-    Just json -> either (die . ("haddock-module: can't read the metadata: " ++)) pure $ parseEither libraries =<< eitherDecodeStrict json
+  kept <- keptMetadata
+  maybe asked pure kept
   where
+    arguments = ["metadata"] ++ buildOptions opts ++ map ("--cabal-option=" ++) (optCabalOptions opts)
+    builddir = fromMaybe "dist-newstyle" $ optBuildDir opts
+    keptFile = builddir </> "haddock-module-metadata.json"
+    -- The options it was asked with, to tell if they are the same.
+    keptFor = keptFile <.> "options"
+
+    asked = do
+      cabal <- cabalExecutable
+      printed <- output cabal arguments
+      case printed of
+        Nothing -> die "haddock-module: cabal metadata failed. Is cabal-metadata on the path?"
+        Just json -> do
+          found <- either (die . ("haddock-module: can't read the metadata: " ++)) pure $ parseEither libraries =<< eitherDecodeStrict json
+          there <- doesDirectoryExist builddir
+          when there $ BS.writeFile keptFile json >> writeFile keptFor (show arguments)
+          pure found
+
+    keptMetadata = do
+      have <- and <$> traverse doesFileExist [keptFile, keptFor]
+      if not have
+        then pure Nothing
+        else do
+          sameOptions <- (== show arguments) . decode <$> BS.readFile keptFor
+          parsed <- (parseEither libraries =<<) . eitherDecodeStrict <$> BS.readFile keptFile
+          case parsed of
+            Right found | sameOptions -> do
+              since <- getModificationTime keptFile
+              inputs <- filterM doesFileExist $ projectFilesOf opts ++ (builddir </> "cache" </> "plan.json") : map libCabalFile found
+              changed <- or <$> traverse (fmap (> since) . getModificationTime) inputs
+              pure $ if changed then Nothing else Just found
+            _ -> pure Nothing
+
     libraries :: Value -> Parser [Library]
     libraries = withObject "metadata" $ \o -> do
       packages <- o .: key "packages"
@@ -221,6 +258,12 @@ metadata opts = do
             <*> pure cabalFile
             <*> l .: key "unit-id"
             <*> l .: key "dependency-closure"
+
+-- | The project file and the files beside it that cabal also reads.
+projectFilesOf :: Options -> [FilePath]
+projectFilesOf opts = [project, project <.> "local", project <.> "freeze"]
+  where
+    project = fromMaybe "cabal.project" $ optProjectFile opts
 
 -- | The libraries that have a module, with the module's name. The module is
 -- given by name or by the path of its source file.
@@ -295,8 +338,7 @@ needsBuild opts libraries library source = do
       anyM (fmap (> built) . getModificationTime) inputs
   where
     dependedOn = [l | l <- libraries, libUnitId l `elem` libClosure library]
-    project = fromMaybe "cabal.project" $ optProjectFile opts
-    projectFiles = [project, project <.> "local", project <.> "freeze"]
+    projectFiles = projectFilesOf opts
     sourcesOf l = concat <$> traverse (sourceFilesUnder . (libSourceDir l </>)) (libSourceDirs l)
 
     anyM _ [] = pure False

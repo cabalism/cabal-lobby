@@ -158,4 +158,36 @@ if ! $accept; then
   fi
 fi
 
+# It keeps what `cabal metadata` says and asks again only when something that
+# goes by has changed. The file it keeps it in is written when it asks.
+#
+# asks EXPECTED NAME: document a module and compare whether it asked
+# `cabal metadata`, yes or no, with what is expected.
+asks() {
+  local expected=$1 name=$2 actual=no kept=$project/dist-newstyle/haddock-module-metadata.json
+  touch "$work/before"
+  (cd "$project" && cabal haddock-module Alpha) > /dev/null 2> "$log"
+  [ "$kept" -nt "$work/before" ] && actual=yes
+  if [ "$actual" = "$expected" ]; then
+    echo "OK haddock-module $name"
+  else
+    echo "FAIL haddock-module $name: asked cabal metadata: $actual, expected: $expected"
+    cat "$log"
+    failed=1
+  fi
+}
+
+if ! $accept; then
+  # Twice to settle: a build changes cabal's plan, and so it asks once more.
+  (cd "$project" && cabal haddock-module Alpha && cabal haddock-module Alpha) > /dev/null 2>&1
+  asks no "doesn't ask cabal metadata again when nothing has changed"
+  touch "$project/libs/alpha/src/Alpha.hs"
+  asks no "doesn't ask again when a source file has changed"
+  touch "$project/libs/alpha/alpha.cabal"
+  asks yes "asks again when a .cabal file has changed"
+  (cd "$project" && cabal haddock-module Alpha) > /dev/null 2>&1
+  touch "$project/cabal.project"
+  asks yes "asks again when the project file has changed"
+fi
+
 exit $failed
