@@ -19,13 +19,14 @@
 module Main (main) where
 
 import Control.Exception (finally)
-import Control.Monad (forM, unless, when)
+import Control.Monad (filterM, forM, unless, when)
 import Data.Aeson (Value, eitherDecodeFileStrict, eitherDecodeStrict)
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.Types (Parser, parseEither, withObject, (.:), (.:?))
 import Data.ByteString qualified as BS
 import Data.Char (isSpace)
 import Data.List (intercalate, isPrefixOf, stripPrefix)
+import Data.List qualified as List
 import Data.Maybe (catMaybes, fromMaybe, isJust, listToMaybe)
 import Options.Applicative qualified as O
 import System.Directory
@@ -42,7 +43,6 @@ import System.Exit (ExitCode (..), die)
 import System.FilePath
   ( dropExtension
   , makeRelative
-  , replaceExtension
   , splitDirectories
   , takeDirectory
   , (<.>)
@@ -179,7 +179,8 @@ data Library = Library
   , libExposed :: [String]
   , libOther :: [String]
   , libBuildInfo :: FilePath
-  , libHoogle :: FilePath
+  , libClosure :: [String]
+  -- ^ The ids of the units it depends on, directly and through others.
   }
 
 key :: String -> Key.Key
@@ -209,7 +210,7 @@ metadata opts = do
             <*> l .: key "exposed-modules"
             <*> l .: key "other-modules"
             <*> l .: key "build-info-file"
-            <*> l .: key "hoogle-file"
+            <*> l .: key "dependency-closure"
 
 -- | The libraries that have a module, with the module's name. The module is
 -- given by name or by the path of its source file.
@@ -328,29 +329,66 @@ exposingDb ghcPkg scratch built = do
   pure db
   where
     db = scratch </> "package.db"
-    decode = map (toEnum . fromEnum) . BS.unpack
+
+-- | The fields of a registration of a package, each as its lines. A field is
+-- a name and a colon at the start of a line, with what follows indented.
+fieldsOf :: String -> [[String]]
+fieldsOf = go . lines
+  where
+    go [] = []
+    go (line : rest) = (line : continued) : go next
+      where
+        (continued, next) = span (all isSpace . take 1) rest
+
+isField :: String -> [String] -> Bool
+isField name = isJust . stripPrefix (name ++ ":") . concat . take 1
+
+-- | The words of a field of a registration.
+fieldWords :: String -> [[String]] -> [String]
+fieldWords name = words . drop (length name + 1) . unwords . concat . filter (isField name)
 
 -- | Move the hidden modules of a registration of a package to its exposed
--- modules. A registration is fields, each a name and a colon at the start of
--- a line, with what follows indented.
+-- modules.
 exposeAll :: String -> String
 exposeAll registration = unlines $ concatMap rewrite fields
   where
-    fields = groupFields $ lines registration
-    groupFields [] = []
-    groupFields (line : rest) = (line : continued) : groupFields next
-      where
-        (continued, next) = span (all isSpace . take 1) rest
-    named name = isJust . stripPrefix (name ++ ":") . concat . take 1
-    hidden =
-      words . map (\c -> if c == ',' then ' ' else c) . drop (length "hidden-modules:") . unwords . concat $
-        filter (named "hidden-modules") fields
+    fields = fieldsOf registration
+    hidden = fieldWords "hidden-modules" $ map (map (map (\c -> if c == ',' then ' ' else c))) fields
     -- A list has commas throughout or not at all.
     listed field = if any (',' `elem`) field then concatMap ("    , " ++) hidden else "    " ++ unwords hidden
     rewrite field
-      | named "hidden-modules" field = []
-      | named "exposed-modules" field && not (null hidden) = field ++ [listed field]
+      | isField "hidden-modules" field = []
+      | isField "exposed-modules" field && not (null hidden) = field ++ [listed field]
       | otherwise = field
+
+-- | Arguments for haddock that say where the documentation of some units is,
+-- for those that have some, so that it links to them.
+--
+-- A package database is a directory with a registration for each unit, in a
+-- file named for the unit. A registration says where the unit's
+-- documentation is and where the file is that tells haddock what is in it.
+interfaceArguments :: [FilePath] -> [String] -> IO [String]
+interfaceArguments dbs units = fmap concat . forM units $ \unit -> do
+  registered <- filterM (doesFileExist . snd) [(db, db </> unit <.> "conf") | db <- dbs]
+  case registered of
+    [] -> pure []
+    (db, file) : _ -> do
+      fields <- fieldsOf . replace "${pkgroot}" (takeDirectory db) . decode <$> BS.readFile file
+      interfaces <- filterM doesFileExist $ fieldWords "haddock-interfaces" fields
+      pure
+        [ "--read-interface=" ++ html ++ "," ++ interface
+        | html <- take 1 $ fieldWords "haddock-html" fields
+        , interface <- take 1 interfaces
+        ]
+
+decode :: BS.ByteString -> String
+decode = map (toEnum . fromEnum) . BS.unpack
+
+replace :: String -> String -> String -> String
+replace old new = go
+  where
+    go [] = []
+    go s@(c : cs) = maybe (c : go cs) ((new ++) . go) $ stripPrefix old s
 
 -------------------------------------------------------------------------------
 -- Main
@@ -389,13 +427,14 @@ main = do
   flip finally (removeIfThere scratch) $ do
     -- Only a library with modules that aren't exposed needs them exposed.
     exposing <- if null (libOther library) then pure [] else (\db -> ["-package-db", db]) <$> exposingDb ghcPkg scratch built
-    -- Link to the documentation of the whole library when there is some.
-    let interface = replaceExtension (libHoogle library) "haddock"
-    documented <- doesFileExist interface
+    -- Link to the documentation of the library itself and of what it
+    -- depends on, where there is some.
+    globalDb <- maybe [] (pure . List.dropWhileEnd isSpace . decode) <$> output (builtCompiler built) ["--print-global-package-db"]
+    links <- interfaceArguments (globalDb ++ packageDbs (builtArgs built)) $ builtUnitId built : libClosure library
     run
       haddock
       ( ["--html", "--odir=" ++ out, "--title=" ++ modul]
-          ++ ["--read-interface=" ++ takeDirectory interface ++ "," ++ interface | documented]
+          ++ links
           ++ map ("--optghc=" ++) (argumentsForOneModule scratch built ++ exposing)
           ++ optHaddockOptions opts
           ++ [source]

@@ -77,8 +77,13 @@ A module can import a sibling that isn't exposed, which a package doesn't let
 others import. When the library has such modules, it is registered again, in
 a package database of its own that is put last, with all its modules exposed.
 
-Which library a module is in, and where its source is, is asked of
-`cabal metadata`. None of cabal's libraries are linked.
+Which library a module is in, where its source is and what it depends on is
+asked of `cabal metadata`. None of cabal's libraries are linked.
+
+For links, each unit the library depends on, directly or through others, is
+looked up in the package databases the library is built with. A package
+database is a directory with a file for each unit, and that file says where
+the unit's documentation is.
 
 ## Limits
 
@@ -87,8 +92,10 @@ Which library a module is in, and where its source is, is asked of
   the library's source directories.
 - Only the modules of libraries. Not those of executables, test suites or
   benchmarks.
-- Links go to the documentation of the whole library when `cabal haddock` has
-  been run for it. Links to other packages aren't made.
+- Links are made to the documentation of the library itself and of the
+  packages it depends on, where there is some. For a local package that is
+  once `cabal haddock` has been run for it. For others it is when they were
+  installed with their documentation, with `documentation: True`.
 - The module's siblings are as they were last built. A change to a sibling is
   picked up because the library is built first, unless `--no-build` is given.
 - Tried with GHC 9.14.1 and its haddock only.

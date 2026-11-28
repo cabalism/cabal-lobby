@@ -48,13 +48,16 @@ checkout after
 commit after
 
 # Take out what differs from one run or one machine to the next: where the
-# project is, the compiler and platform, and the commits.
+# project is, the compiler and platform, the versions of the units that come
+# with the compiler, and the commits. Which units those are still depends on
+# the compiler, so metadata.json is as it is for GHC 9.14.
 normalise() {
   sed -E \
     -e "s|$project|<project>|g" \
     -e 's|/build/[^/]+/ghc-[^/]+/|/build/<platform>/<compiler>/|g' \
     -e 's|"abi": "[^"]*"|"abi": "<abi>"|' \
     -e 's|"id": "ghc-[^"]*"|"id": "<compiler>"|' \
+    -e 's|"([a-z][a-z-]*)-[0-9][0-9.]*(-[0-9a-f]+)?"|"\1-<version>"|' \
     -e 's|^API change from [0-9a-f]+ to [0-9a-f]+|API change from <from> to <to>|'
 }
 
@@ -106,6 +109,19 @@ if ! $accept; then
     echo "OK haddock-module wrote Alpha.html"
   else
     echo "FAIL haddock-module: $page doesn't document Alpha"
+    failed=1
+  fi
+fi
+
+# It links to the documentation of a package the module's library depends
+# on, once that package has been documented. Beta uses a type of alpha.
+if ! $accept; then
+  (cd "$project" && cabal haddock -v0 --enable-build-info alpha:lib:alpha && cabal haddock-module Beta) > /dev/null 2> "$log"
+  if grep -q 'alpha/Alpha.html#t:Token' "$project/dist-newstyle/haddock-module/Beta.html"; then
+    echo "OK haddock-module links to a dependency"
+  else
+    echo "FAIL haddock-module: Beta.html doesn't link to Token in alpha"
+    cat "$log"
     failed=1
   fi
 fi

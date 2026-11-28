@@ -10,6 +10,15 @@
       "libraries": [
         {
           "build-info-file": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/build-info.json",
+          "dependencies": [
+            "base-<version>"
+          ],
+          "dependency-closure": [
+            "base-<version>",
+            "ghc-internal-<version>",
+            "ghc-prim-<version>",
+            "rts-<version>"
+          ],
           "dist-dir": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1",
           "exposed-modules": [
             "Alpha",
@@ -26,10 +35,20 @@
           "public": true,
           "reexported-modules": [],
           "source-dir": "<project>/libs/alpha",
-          "sublibrary": null
+          "sublibrary": null,
+          "unit-id": "alpha-0.1-inplace"
         },
         {
           "build-info-file": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/l/extras/build-info.json",
+          "dependencies": [
+            "base-<version>"
+          ],
+          "dependency-closure": [
+            "base-<version>",
+            "ghc-internal-<version>",
+            "ghc-prim-<version>",
+            "rts-<version>"
+          ],
           "dist-dir": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/l/extras",
           "exposed-modules": [
             "Alpha.Extras"
@@ -43,10 +62,20 @@
           "public": true,
           "reexported-modules": [],
           "source-dir": "<project>/libs/alpha",
-          "sublibrary": "extras"
+          "sublibrary": "extras",
+          "unit-id": "alpha-0.1-inplace-extras"
         },
         {
           "build-info-file": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/l/internal/build-info.json",
+          "dependencies": [
+            "base-<version>"
+          ],
+          "dependency-closure": [
+            "base-<version>",
+            "ghc-internal-<version>",
+            "ghc-prim-<version>",
+            "rts-<version>"
+          ],
           "dist-dir": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/l/internal",
           "exposed-modules": [
             "Alpha.Internal"
@@ -60,7 +89,8 @@
           "public": false,
           "reexported-modules": [],
           "source-dir": "<project>/libs/alpha",
-          "sublibrary": "internal"
+          "sublibrary": "internal",
+          "unit-id": "alpha-0.1-inplace-internal"
         }
       ],
       "name": "alpha"
@@ -70,6 +100,17 @@
       "libraries": [
         {
           "build-info-file": "<project>/dist-newstyle/build/<platform>/<compiler>/beta-0.1/build-info.json",
+          "dependencies": [
+            "alpha-0.1-inplace",
+            "base-<version>"
+          ],
+          "dependency-closure": [
+            "alpha-0.1-inplace",
+            "base-<version>",
+            "ghc-internal-<version>",
+            "ghc-prim-<version>",
+            "rts-<version>"
+          ],
           "dist-dir": "<project>/dist-newstyle/build/<platform>/<compiler>/beta-0.1",
           "exposed-modules": [
             "Beta"
@@ -102,7 +143,8 @@
             }
           ],
           "source-dir": "<project>/libs/beta",
-          "sublibrary": null
+          "sublibrary": null,
+          "unit-id": "beta-0.1-inplace"
         }
       ],
       "name": "beta"

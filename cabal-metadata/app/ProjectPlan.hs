@@ -21,11 +21,12 @@ import Control.Monad (join)
 import Data.Aeson (Value, eitherDecodeFileStrict)
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
-import Data.Aeson.Types (Object, Parser, parseEither, withObject, (.:), (.:?))
+import Data.Aeson.Types (Parser, parseEither, withObject, (.:), (.:?))
 import Data.List (stripPrefix)
+import Data.List qualified as List
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (mapMaybe)
+import Data.Maybe (fromMaybe)
 import System.FilePath ((</>))
 
 data Plan = Plan
@@ -37,6 +38,9 @@ data Plan = Plan
   , planLibraries :: Map String LocalLibrary
   -- ^ The libraries of the local packages, by 'libraryName'. That is the
   -- main library of each package that has one, and its sublibraries.
+  , planDepends :: Map String [String]
+  -- ^ What each unit of the plan depends on, by the id of the unit. That is
+  -- every unit, local or not.
   }
 
 data LocalLibrary = LocalLibrary
@@ -47,6 +51,10 @@ data LocalLibrary = LocalLibrary
   -- ^ The directory of the package.
   , libDist :: FilePath
   -- ^ The directory the library is built in.
+  , libUnitId :: String
+  -- ^ The id of the unit that the library is, or is part of.
+  , libDepends :: [String]
+  -- ^ The ids of the units it depends on.
   }
 
 -- | The name of a library as cabal writes it: @package@ for a main library
@@ -65,32 +73,47 @@ plan :: Value -> Parser Plan
 plan = withObject "plan" $ \o -> do
   compiler <- o .: "compiler-id"
   abi <- o .:? "compiler-abi"
-  units <- o .: "install-plan"
-  libraries <- concat <$> traverse localLibraries (units :: [Value])
-  pure . Plan compiler abi $ Map.fromList [(libraryName (libPackage l) (libSublibrary l), l) | l <- libraries]
+  units <- traverse unit =<< o .: "install-plan"
+  pure
+    Plan
+      { planCompiler = compiler
+      , planCompilerAbi = abi
+      , planLibraries = Map.fromList [(libraryName (libPackage l) (libSublibrary l), l) | (_, _, ls) <- units, l <- ls]
+      , planDepends = Map.fromListWith (++) [(unitId, depends) | (unitId, depends, _) <- units]
+      }
 
--- | The libraries of a unit of the plan, if it is of a local package.
+-- | A unit of the plan: its id, the ids of the units it depends on, and its
+-- libraries if it is of a local package.
 --
--- A package is built either one component to a unit, each with a
--- @component-name@, or as a whole, with its @components@ in one unit. A
--- library component is named @lib@ when it is the main library and
--- @lib:name@ when it is a sublibrary.
-localLibraries :: Value -> Parser [LocalLibrary]
-localLibraries = withObject "unit" $ \o -> do
+-- A package is built either one component to a unit, with a @component-name@
+-- and what it @depends@ on, or as a whole, with its @components@ in one unit
+-- and each with what it depends on. A library component is named @lib@ when
+-- it is the main library and @lib:name@ when it is a sublibrary.
+unit :: Value -> Parser (String, [String], [LocalLibrary])
+unit = withObject "unit" $ \o -> do
+  unitId <- o .: "id"
   name <- o .: "pkg-name"
   style <- o .:? "style"
   source <- fmap join . traverse localSource =<< o .:? "pkg-src"
   dist <- o .:? "dist-dir"
   component <- o .:? "component-name"
-  components <- o .:? "components"
-  let names = maybe [] pure component ++ maybe [] (map Key.toString . KeyMap.keys) (components :: Maybe Object)
-  pure $ case (style, source, dist) of
-    (Just ("local" :: String), Just dir, Just built) ->
-      [LocalLibrary name sublibrary dir built | sublibrary <- mapMaybe library names]
-    _ -> []
+  depends <- fromMaybe [] <$> o .:? "depends"
+  components <- maybe (pure []) (traverse componentDepends . KeyMap.toList) =<< o .:? "components"
+  let named = [(c, depends) | Just c <- [component]] ++ components
+  pure
+    ( unitId
+    , List.nub $ depends ++ concatMap snd components
+    , case (style, source, dist) of
+        (Just ("local" :: String), Just dir, Just built) ->
+          [LocalLibrary name sublibrary dir built unitId needs | (c, needs) <- named, Just sublibrary <- [library c]]
+        _ -> []
+    )
   where
     library "lib" = Just Nothing
-    library component = Just <$> stripPrefix "lib:" component
+    library c = Just <$> stripPrefix "lib:" c
+
+    componentDepends (name, value) =
+      (,) (Key.toString name) <$> withObject "component" (fmap (fromMaybe []) . (.:? "depends")) value
 
 -- | The directory of a package whose source is local, and not from a
 -- repository or an archive.

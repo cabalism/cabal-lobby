@@ -1,4 +1,4 @@
-module Alpha (greet, count, extra) where
+module Alpha (greet, count, extra, Token (..)) where
 
 import Alpha.Private
 
@@ -10,3 +10,6 @@ count = 1
 
 extra :: Bool
 extra = True
+
+-- | A type for another package to use.
+data Token = Token

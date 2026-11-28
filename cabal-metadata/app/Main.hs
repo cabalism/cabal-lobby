@@ -18,7 +18,9 @@
 --   source is in,
 --
 -- * where cabal writes its build information, when it is asked to with
---   @--enable-build-info@, and
+--   @--enable-build-info@,
+--
+-- * the units it depends on, directly and through others, and
 --
 -- * its reexported modules, with the local library each is from when there
 --   is one.
@@ -211,6 +213,14 @@ metadata plan cabalFiles libraries =
            ]
     ]
   where
+    -- The units that some units depend on, directly and through others.
+    closure = go []
+      where
+        go seen [] = List.sort seen
+        go seen (u : us)
+          | u `elem` seen = go seen us
+          | otherwise = go (u : seen) $ Map.findWithDefault [] u (planDepends plan) ++ us
+
     libraryValue name library described =
       object
         [ "name" .= name
@@ -220,6 +230,9 @@ metadata plan cabalFiles libraries =
         , "dist-dir" .= libDist library
         , "hoogle-file" .= hoogleFile library
         , "build-info-file" .= (libDist library </> "build-info.json")
+        , "unit-id" .= libUnitId library
+        , "dependencies" .= libDepends library
+        , "dependency-closure" .= closure (libDepends library)
         , "hs-source-dirs" .= desSourceDirs described
         , "exposed-modules" .= desExposed described
         , "other-modules" .= desOther described

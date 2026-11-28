@@ -53,6 +53,9 @@ For each library:
 | `dist-dir` | The directory the library is built in. |
 | `hoogle-file` | Where `cabal haddock --haddock-hoogle` writes its Hoogle listing. |
 | `build-info-file` | Where cabal writes how the library is built, when it builds it with `--enable-build-info`. |
+| `unit-id` | The id of the unit of the plan that the library is. |
+| `dependencies` | The ids of the units it depends on. |
+| `dependency-closure` | The ids of the units it depends on, directly and through others. |
 | `hs-source-dirs` | The directories its source is in, relative to `source-dir`. |
 | `exposed-modules` | Its exposed modules. |
 | `other-modules` | Its modules that aren't exposed. |
