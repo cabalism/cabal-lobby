@@ -192,8 +192,9 @@ fi
 
 # It keeps the small package database it gives haddock, and makes it again
 # only when a registration it is made from has changed. Cabal registers a
-# library when it configures it, so its registration changes when its .cabal
-# file does and not when it is only built again.
+# local library once, after it first builds it, and again only after it
+# configures it again. So its registration changes when its .cabal file does
+# and not when it is only built again.
 #
 # makes EXPECTED NAME: document a module and compare whether it made the
 # database, yes or no, with what is expected.

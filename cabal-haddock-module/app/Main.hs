@@ -448,9 +448,12 @@ packageDbs [] = []
 --
 -- The database is kept and used again while it would be made the same: from
 -- the same registrations, none of them changed since. Cabal registers a
--- local library when it configures it and not each time it builds it, so
--- the library's own changes when its @.cabal@ file does. What is in its
--- modules is read from where it is built, which a registration only names.
+-- local library once, after it first builds it, and again only after it
+-- configures it again, so the library's own changes when its @.cabal@ file
+-- does and not each time it is built. That registration has no hash of the
+-- library's interface, on purpose, as the library changes under it. What is
+-- in the library's modules is read from where it is built, which the
+-- registration only names.
 -- Making the database takes longer the more the library depends on, a fifth
 -- of a second for thirty units.
 smallDb :: FilePath -> FilePath -> Bool -> Built -> [String] -> IO FilePath
