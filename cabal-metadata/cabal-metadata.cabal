@@ -31,7 +31,7 @@ executable cabal-metadata
     , aeson                 ^>=2.2
     , base                  >=4.18 && <5
     , bytestring
-    , Cabal-syntax          >=3.10 && <3.19
+    , Cabal-syntax          >=3.14 && <3.19
     , containers
     , directory
     , filepath

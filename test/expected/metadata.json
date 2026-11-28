@@ -9,37 +9,54 @@
       "cabal-file": "<project>/libs/alpha/alpha.cabal",
       "libraries": [
         {
+          "build-info-file": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/build-info.json",
           "dist-dir": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1",
           "exposed-modules": [
             "Alpha",
             "Alpha.Hidden"
           ],
           "hoogle-file": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/doc/html/alpha/alpha.txt",
+          "hs-source-dirs": [
+            "src"
+          ],
           "name": "alpha",
+          "other-modules": [
+            "Alpha.Private"
+          ],
           "public": true,
           "reexported-modules": [],
           "source-dir": "<project>/libs/alpha",
           "sublibrary": null
         },
         {
+          "build-info-file": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/l/extras/build-info.json",
           "dist-dir": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/l/extras",
           "exposed-modules": [
             "Alpha.Extras"
           ],
           "hoogle-file": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/l/extras/doc/html/alpha/extras/alpha:extras.txt",
+          "hs-source-dirs": [
+            "extras"
+          ],
           "name": "alpha:extras",
+          "other-modules": [],
           "public": true,
           "reexported-modules": [],
           "source-dir": "<project>/libs/alpha",
           "sublibrary": "extras"
         },
         {
+          "build-info-file": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/l/internal/build-info.json",
           "dist-dir": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/l/internal",
           "exposed-modules": [
             "Alpha.Internal"
           ],
           "hoogle-file": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/l/internal/doc/html/alpha/internal/alpha:internal.txt",
+          "hs-source-dirs": [
+            "internal"
+          ],
           "name": "alpha:internal",
+          "other-modules": [],
           "public": false,
           "reexported-modules": [],
           "source-dir": "<project>/libs/alpha",
@@ -52,12 +69,17 @@
       "cabal-file": "<project>/libs/beta/beta.cabal",
       "libraries": [
         {
+          "build-info-file": "<project>/dist-newstyle/build/<platform>/<compiler>/beta-0.1/build-info.json",
           "dist-dir": "<project>/dist-newstyle/build/<platform>/<compiler>/beta-0.1",
           "exposed-modules": [
             "Beta"
           ],
           "hoogle-file": "<project>/dist-newstyle/build/<platform>/<compiler>/beta-0.1/doc/html/beta/beta.txt",
+          "hs-source-dirs": [
+            "src"
+          ],
           "name": "beta",
+          "other-modules": [],
           "public": true,
           "reexported-modules": [
             {

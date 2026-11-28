@@ -1,3 +1,4 @@
 packages:
   cabal-api-diff
+  cabal-haddock-module
   cabal-metadata

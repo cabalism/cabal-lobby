@@ -17,8 +17,11 @@ accept=false
 
 # The commands are external commands of cabal, so they go on the path.
 cd "$root"
-cabal build -v0 cabal-metadata cabal-api-diff
-PATH="$(dirname "$(cabal list-bin -v0 cabal-metadata)"):$(dirname "$(cabal list-bin -v0 cabal-api-diff)"):$PATH"
+commands="cabal-metadata cabal-api-diff cabal-haddock-module"
+cabal build -v0 $commands
+for command in $commands; do
+  PATH="$(dirname "$(cabal list-bin -v0 "$command")"):$PATH"
+done
 
 work=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$work"' EXIT
@@ -88,6 +91,23 @@ check api-diff-alpha.md cabal api-diff --package alpha main change
 # main to the working tree, which here is the same comparison.
 if ! $accept; then
   check api-diff.md cabal api-diff
+fi
+
+# haddock-module prints where it wrote the documentation of the module. Alpha
+# imports a module that isn't exposed, and Alpha.Extras is in a sublibrary
+# and is given by the path of its source.
+check haddock-module.txt cabal haddock-module Alpha
+check haddock-module-sublibrary.txt cabal haddock-module libs/alpha/extras/Alpha/Extras.hs
+
+# What it wrote documents the module.
+if ! $accept; then
+  page=$project/dist-newstyle/haddock-module/Alpha.html
+  if grep -q greet "$page" && grep -q extra "$page"; then
+    echo "OK haddock-module wrote Alpha.html"
+  else
+    echo "FAIL haddock-module: $page doesn't document Alpha"
+    failed=1
+  fi
 fi
 
 exit $failed

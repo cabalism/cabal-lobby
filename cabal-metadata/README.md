@@ -52,7 +52,10 @@ For each library:
 | `source-dir` | The directory of the package. |
 | `dist-dir` | The directory the library is built in. |
 | `hoogle-file` | Where `cabal haddock --haddock-hoogle` writes its Hoogle listing. |
+| `build-info-file` | Where cabal writes how the library is built, when it builds it with `--enable-build-info`. |
+| `hs-source-dirs` | The directories its source is in, relative to `source-dir`. |
 | `exposed-modules` | Its exposed modules. |
+| `other-modules` | Its modules that aren't exposed. |
 | `reexported-modules` | Its reexported modules. |
 
 For each reexported module:

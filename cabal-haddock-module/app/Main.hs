@@ -1,0 +1,423 @@
+-- | Document one module of a local package with Haddock, in about a second.
+--
+-- This is an external command of cabal: with the @cabal-haddock-module@
+-- executable on the path, @cabal haddock-module@ runs it.
+--
+-- > cabal haddock-module Data.Thing
+-- > cabal haddock-module src/Data/Thing.hs
+--
+-- @cabal haddock@ documents a whole library, which has Haddock go through
+-- every module of it. This documents one module against the library as cabal
+-- has built it: the module's siblings come from the built library and not
+-- from their source, so Haddock only has to go through the one module,
+-- however many others it depends on.
+--
+-- It links none of cabal's libraries. What the project is made of is asked of
+-- @cabal metadata@, an external command, so the @cabal-metadata@ executable
+-- has to be on the path. How the library is compiled is read from the build
+-- information that cabal writes when it builds with @--enable-build-info@.
+module Main (main) where
+
+import Control.Exception (finally)
+import Control.Monad (forM, unless, when)
+import Data.Aeson (Value, eitherDecodeFileStrict, eitherDecodeStrict)
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.Types (Parser, parseEither, withObject, (.:), (.:?))
+import Data.ByteString qualified as BS
+import Data.Char (isSpace)
+import Data.List (intercalate, isPrefixOf, stripPrefix)
+import Data.Maybe (catMaybes, fromMaybe, isJust, listToMaybe)
+import Options.Applicative qualified as O
+import System.Directory
+  ( canonicalizePath
+  , createDirectoryIfMissing
+  , doesDirectoryExist
+  , doesFileExist
+  , findExecutable
+  , makeAbsolute
+  , removeDirectoryRecursive
+  )
+import System.Environment (getArgs, lookupEnv)
+import System.Exit (ExitCode (..), die)
+import System.FilePath
+  ( dropExtension
+  , makeRelative
+  , replaceExtension
+  , splitDirectories
+  , takeDirectory
+  , (<.>)
+  , (</>)
+  )
+import System.IO (hClose, hPutStr, stderr)
+import System.Process
+
+-------------------------------------------------------------------------------
+-- Options
+-------------------------------------------------------------------------------
+
+data Options = Options
+  { optTarget :: String
+  , optLibrary :: Maybe String
+  , optOutput :: Maybe FilePath
+  , optNoBuild :: Bool
+  , optHaddock :: Maybe FilePath
+  , optHaddockOptions :: [String]
+  , optBuildDir :: Maybe FilePath
+  , optCompiler :: Maybe FilePath
+  , optProjectFile :: Maybe FilePath
+  , optCabalOptions :: [String]
+  }
+
+options :: O.Parser Options
+options =
+  Options
+    <$> O.strArgument
+      ( O.metavar "MODULE"
+          <> O.help "The module to document, by name or by the path of its source file"
+      )
+    <*> O.optional
+      ( O.strOption $
+          O.long "library"
+            <> O.metavar "LIBRARY"
+            <> O.help "The library the module is in, when more than one has a module of that name. A library is named package, or package:sublibrary."
+      )
+    <*> O.optional
+      ( O.strOption $
+          O.long "output"
+            <> O.short 'o'
+            <> O.metavar "DIR"
+            <> O.help "Where to write the documentation (default: haddock-module in the build directory)"
+      )
+    <*> O.switch
+      ( O.long "no-build"
+          <> O.help "Don't build the library first. It has to have been built with --enable-build-info."
+      )
+    <*> O.optional
+      ( O.strOption $
+          O.long "with-haddock"
+            <> O.metavar "PATH"
+            <> O.help "The haddock to run (default: the one beside the compiler)"
+      )
+    <*> ( O.many . O.strOption $
+            O.long "haddock-option"
+              <> O.metavar "OPTION"
+              <> O.help "Another option for haddock, can be repeated"
+        )
+    <*> O.optional
+      ( O.strOption $
+          O.long "builddir"
+            <> O.metavar "DIR"
+            <> O.help "Build directory to use, as for cabal"
+      )
+    <*> O.optional
+      ( O.strOption $
+          O.long "with-compiler"
+            <> O.short 'w'
+            <> O.metavar "GHC"
+            <> O.help "Compiler to use, as for cabal"
+      )
+    <*> O.optional
+      ( O.strOption $
+          O.long "project-file"
+            <> O.metavar "FILE"
+            <> O.help "Project file to use, as for cabal"
+      )
+    <*> ( O.many . O.strOption $
+            O.long "cabal-option"
+              <> O.metavar "OPTION"
+              <> O.help "Another option to build with, can be repeated. Give the ones the library is usually built with, so that it isn't built again."
+        )
+
+-------------------------------------------------------------------------------
+-- Running cabal
+-------------------------------------------------------------------------------
+
+-- | When this program is run as an external command of cabal, the cabal to
+-- run is the one that ran it.
+cabalExecutable :: IO FilePath
+cabalExecutable = fromMaybe "cabal" <$> lookupEnv "CABAL_EXTERNAL_CABAL_PATH"
+
+-- | Run a program with some input. What it prints goes to our stderr, to
+-- keep stdout for the result.
+run :: FilePath -> [String] -> String -> IO ()
+run exe args input = do
+  (Just writing, _, _, process) <-
+    createProcess (proc exe args){std_in = CreatePipe, std_out = UseHandle stderr}
+  hPutStr writing input
+  hClose writing
+  code <- waitForProcess process
+  unless (code == ExitSuccess) . die $ "haddock-module: " ++ unwords (exe : take 2 args) ++ " failed"
+
+-- | Run a program for what it prints, or nothing if it failed.
+output :: FilePath -> [String] -> IO (Maybe BS.ByteString)
+output exe args = do
+  (_, Just out, _, process) <- createProcess (proc exe args){std_out = CreatePipe}
+  printed <- BS.hGetContents out
+  code <- waitForProcess process
+  pure $ if code == ExitSuccess then Just printed else Nothing
+
+-- | The options that say which build is meant.
+buildOptions :: Options -> [String]
+buildOptions opts =
+  ["--builddir=" ++ dir | Just dir <- [optBuildDir opts]]
+    ++ ["--with-compiler=" ++ ghc | Just ghc <- [optCompiler opts]]
+    ++ ["--project-file=" ++ file | Just file <- [optProjectFile opts]]
+
+-------------------------------------------------------------------------------
+-- The project
+-------------------------------------------------------------------------------
+
+-- | A library of a local package, as @cabal metadata@ describes it.
+data Library = Library
+  { libName :: String
+  -- ^ As cabal names it: @package@, or @package:sublibrary@.
+  , libPackage :: String
+  , libSublibrary :: Maybe String
+  , libSourceDir :: FilePath
+  , libSourceDirs :: [FilePath]
+  -- ^ Relative to the directory of the package.
+  , libExposed :: [String]
+  , libOther :: [String]
+  , libBuildInfo :: FilePath
+  , libHoogle :: FilePath
+  }
+
+key :: String -> Key.Key
+key = Key.fromString
+
+metadata :: Options -> IO [Library]
+metadata opts = do
+  cabal <- cabalExecutable
+  printed <- output cabal $ ["metadata"] ++ buildOptions opts ++ map ("--cabal-option=" ++) (optCabalOptions opts)
+  case printed of
+    Nothing -> die "haddock-module: cabal metadata failed. Is cabal-metadata on the path?"
+    Just json -> either (die . ("haddock-module: can't read the metadata: " ++)) pure $ parseEither libraries =<< eitherDecodeStrict json
+  where
+    libraries :: Value -> Parser [Library]
+    libraries = withObject "metadata" $ \o -> do
+      packages <- o .: key "packages"
+      fmap concat . forM (packages :: [Value]) . withObject "package" $ \p -> do
+        package <- p .: key "name"
+        described <- p .: key "libraries"
+        forM (described :: [Value]) . withObject "library" $ \l ->
+          Library
+            <$> l .: key "name"
+            <*> pure package
+            <*> l .:? key "sublibrary"
+            <*> l .: key "source-dir"
+            <*> l .: key "hs-source-dirs"
+            <*> l .: key "exposed-modules"
+            <*> l .: key "other-modules"
+            <*> l .: key "build-info-file"
+            <*> l .: key "hoogle-file"
+
+-- | The libraries that have a module, with the module's name. The module is
+-- given by name or by the path of its source file.
+owners :: [Library] -> String -> IO [(Library, String)]
+owners libraries target = do
+  isFile <- doesFileExist target
+  if isFile
+    then do
+      file <- canonicalizePath target
+      fmap catMaybes . forM libraries $ \library -> do
+        dirs <- traverse (canonicalizePath . (libSourceDir library </>)) $ libSourceDirs library
+        pure . listToMaybe $
+          [ (library, modul)
+          | dir <- dirs
+          , let relative = makeRelative dir file
+          , not $ ".." `isPrefixOf` relative
+          , relative /= file
+          , let modul = intercalate "." . splitDirectories $ dropExtension relative
+          , modul `elem` modulesOf library
+          ]
+    else pure [(library, target) | library <- libraries, target `elem` modulesOf library]
+  where
+    modulesOf library = libExposed library ++ libOther library
+
+-- | The source file of a module of a library.
+sourceFile :: Library -> String -> IO FilePath
+sourceFile library modul = do
+  found <- traverse (\file -> (,) file <$> doesFileExist file) candidates
+  case [file | (file, True) <- found] of
+    file : _ -> pure file
+    [] -> die $ "haddock-module: can't find the source of " ++ modul ++ ". A module made by a preprocessor can't be documented this way."
+  where
+    path = foldr1 (</>) $ splitOn '.' modul
+    candidates =
+      [ libSourceDir library </> dir </> path <.> extension
+      | dir <- libSourceDirs library
+      , extension <- ["hs", "lhs"]
+      ]
+
+splitOn :: Char -> String -> [String]
+splitOn separator s = case break (== separator) s of
+  (part, _ : rest) -> part : splitOn separator rest
+  (part, []) -> [part]
+
+-------------------------------------------------------------------------------
+-- How the library is built
+-------------------------------------------------------------------------------
+
+-- | What cabal's build information says of a library.
+data Built = Built
+  { builtCompiler :: FilePath
+  , builtUnitId :: String
+  , builtArgs :: [String]
+  -- ^ The arguments the compiler is given to build it.
+  }
+
+readBuilt :: Library -> IO Built
+readBuilt library = do
+  exists <- doesFileExist file
+  unless exists . die $ "haddock-module: no build information at " ++ file ++ ". Build the library with --enable-build-info."
+  either (die . (("haddock-module: can't read " ++ file ++ ": ") ++)) pure . (parseEither built =<<) =<< eitherDecodeFileStrict file
+  where
+    file = libBuildInfo library
+    component = maybe "lib" ("lib:" ++) $ libSublibrary library
+
+    built :: Value -> Parser Built
+    built = withObject "build information" $ \o -> do
+      compiler <- (.: key "path") =<< o .: key "compiler"
+      components <- o .: key "components"
+      matching <- fmap catMaybes . forM (components :: [Value]) . withObject "component" $ \c -> do
+        name <- c .: key "name"
+        if name == component
+          then Just <$> (Built compiler <$> c .: key "unit-id" <*> c .: key "compiler-args")
+          else pure Nothing
+      maybe (fail $ "no component " ++ component) pure $ listToMaybe matching
+
+-- | The arguments to document one module of a library against the library
+-- as it is built, from the arguments that build the library.
+--
+-- The library's own source isn't looked in, and the library is depended on
+-- like any other package, so its other modules come from what is built.
+-- Nothing is written where the library is built.
+argumentsForOneModule :: FilePath -> Built -> [String]
+argumentsForOneModule scratch built = go (builtArgs built) ++ ["-package-id", builtUnitId built]
+  where
+    go (flag : _ : rest)
+      | flag `elem` ["-outputdir", "-odir", "-hidir", "-hiedir", "-stubdir", "-dumpdir"] = flag : scratch : go rest
+      | flag == "-this-unit-id" = go rest
+    go (flag : rest)
+      | isSourcePath flag = go rest
+      | otherwise = flag : go rest
+    go [] = []
+
+    -- Where to look for source: -i with a directory, or alone to forget the
+    -- directories so far. Other flags begin the same way.
+    isSourcePath flag =
+      "-i" `isPrefixOf` flag
+        && not (any (`isPrefixOf` flag) ["-ignore", "-interactive", "-instantiated"])
+
+-- | The package databases among some compiler arguments.
+packageDbs :: [String] -> [FilePath]
+packageDbs ("-package-db" : db : rest) = db : packageDbs rest
+packageDbs (_ : rest) = packageDbs rest
+packageDbs [] = []
+
+-- | A package database with the library registered in it with all of its
+-- modules exposed, for a module that imports one that isn't. The compiler
+-- takes a package from the last database that has it.
+exposingDb :: FilePath -> FilePath -> Built -> IO FilePath
+exposingDb ghcPkg scratch built = do
+  let dbs = map ("--package-db=" ++) . packageDbs $ builtArgs built
+  described <- output ghcPkg $ ["--no-user-package-db"] ++ dbs ++ ["describe", "--ipid", builtUnitId built]
+  registration <- maybe (die $ "haddock-module: can't find the built library " ++ builtUnitId built ++ ". Has it been built?") (pure . exposeAll . decode) described
+  run ghcPkg ["init", db] ""
+  run ghcPkg ["--package-db=" ++ db, "register", "--force", "-v0", "-"] registration
+  pure db
+  where
+    db = scratch </> "package.db"
+    decode = map (toEnum . fromEnum) . BS.unpack
+
+-- | Move the hidden modules of a registration of a package to its exposed
+-- modules. A registration is fields, each a name and a colon at the start of
+-- a line, with what follows indented.
+exposeAll :: String -> String
+exposeAll registration = unlines $ concatMap rewrite fields
+  where
+    fields = groupFields $ lines registration
+    groupFields [] = []
+    groupFields (line : rest) = (line : continued) : groupFields next
+      where
+        (continued, next) = span (all isSpace . take 1) rest
+    named name = isJust . stripPrefix (name ++ ":") . concat . take 1
+    hidden =
+      words . map (\c -> if c == ',' then ' ' else c) . drop (length "hidden-modules:") . unwords . concat $
+        filter (named "hidden-modules") fields
+    -- A list has commas throughout or not at all.
+    listed field = if any (',' `elem`) field then concatMap ("    , " ++) hidden else "    " ++ unwords hidden
+    rewrite field
+      | named "hidden-modules" field = []
+      | named "exposed-modules" field && not (null hidden) = field ++ [listed field]
+      | otherwise = field
+
+-------------------------------------------------------------------------------
+-- Main
+-------------------------------------------------------------------------------
+
+main :: IO ()
+main = do
+  args <- withoutOwnName <$> getArgs
+  opts <- O.handleParseResult $ O.execParserPure O.defaultPrefs (O.info (options O.<**> O.helper) description) args
+
+  libraries <- metadata opts
+  found <- owners libraries $ optTarget opts
+  (library, modul) <- case [o | o@(l, _) <- found, maybe True (== libName l) $ optLibrary opts] of
+    [one] -> pure one
+    [] -> die $ "haddock-module: no library of a local package has the module " ++ optTarget opts
+    several -> die $ "haddock-module: more than one library has that module, choose one with --library: " ++ unwords (map (libName . fst) several)
+  source <- sourceFile library modul
+
+  cabal <- cabalExecutable
+  unless (optNoBuild opts) $ do
+    let target = libPackage library ++ ":lib:" ++ fromMaybe (libPackage library) (libSublibrary library)
+    run cabal (["build", "-v0", "--enable-build-info"] ++ buildOptions opts ++ optCabalOptions opts ++ [target]) ""
+  built <- readBuilt library
+
+  -- The tools that go with the compiler are beside it.
+  beside <- takeDirectory <$> canonicalizePath (builtCompiler built)
+  haddock <- maybe (tool beside "haddock") pure $ optHaddock opts
+  ghcPkg <- tool beside "ghc-pkg"
+
+  builddir <- makeAbsolute . fromMaybe "dist-newstyle" $ optBuildDir opts
+  out <- makeAbsolute . fromMaybe (builddir </> "haddock-module") $ optOutput opts
+  let scratch = builddir </> "haddock-module-scratch"
+  removeIfThere scratch
+  createDirectoryIfMissing True scratch
+  createDirectoryIfMissing True out
+  flip finally (removeIfThere scratch) $ do
+    -- Only a library with modules that aren't exposed needs them exposed.
+    exposing <- if null (libOther library) then pure [] else (\db -> ["-package-db", db]) <$> exposingDb ghcPkg scratch built
+    -- Link to the documentation of the whole library when there is some.
+    let interface = replaceExtension (libHoogle library) "haddock"
+    documented <- doesFileExist interface
+    run
+      haddock
+      ( ["--html", "--odir=" ++ out, "--title=" ++ modul]
+          ++ ["--read-interface=" ++ takeDirectory interface ++ "," ++ interface | documented]
+          ++ map ("--optghc=" ++) (argumentsForOneModule scratch built ++ exposing)
+          ++ optHaddockOptions opts
+          ++ [source]
+      )
+      ""
+  putStrLn $ out </> map (\c -> if c == '.' then '-' else c) modul <.> "html"
+  where
+    withoutOwnName ("haddock-module" : rest) = rest
+    withoutOwnName args = args
+
+    tool beside name = do
+      there <- doesFileExist $ beside </> name
+      onPath <- findExecutable name
+      case (there, onPath) of
+        (True, _) -> pure $ beside </> name
+        (False, Just path) -> pure path
+        _ -> die $ "haddock-module: can't find " ++ name
+
+    removeIfThere dir = do
+      there <- doesDirectoryExist dir
+      when there $ removeDirectoryRecursive dir
+
+    description =
+      O.fullDesc
+        <> O.progDesc "Document one module of a local package with Haddock, against the library as it is built"

@@ -14,7 +14,11 @@
 --
 -- * where it is built and where its Hoogle listing is written,
 --
--- * its exposed modules, and
+-- * its exposed modules and its other modules, and the directories their
+--   source is in,
+--
+-- * where cabal writes its build information, when it is asked to with
+--   @--enable-build-info@, and
 --
 -- * its reexported modules, with the local library each is from when there
 --   is one.
@@ -39,12 +43,14 @@ import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Distribution.PackageDescription.Parsec (parseGenericPackageDescriptionMaybe)
 import Distribution.Pretty (prettyShow)
+import Distribution.Types.BuildInfo (hsSourceDirs, otherModules)
 import Distribution.Types.GenericPackageDescription (condLibrary, condSubLibraries)
 import Distribution.Types.Library qualified as Library
 import Distribution.Types.LibraryVisibility (LibraryVisibility (..))
 import Distribution.Types.ModuleReexport (ModuleReexport (..))
 import Distribution.Types.PackageName (unPackageName)
 import Distribution.Types.UnqualComponentName (unUnqualComponentName)
+import Distribution.Utils.Path (getSymbolicPath)
 import Options.Applicative qualified as O
 import ProjectPlan (LocalLibrary (..), Plan (..), libraryName, readPlan)
 import System.Directory (doesFileExist, listDirectory)
@@ -101,6 +107,9 @@ options =
 data Described = Described
   { desPublic :: Bool
   , desExposed :: [String]
+  , desOther :: [String]
+  , desSourceDirs :: [FilePath]
+  -- ^ Relative to the directory of the package.
   , desReexports :: [Reexport]
   }
 
@@ -144,6 +153,8 @@ describedLibraries package file = do
       Described
         { desPublic = public
         , desExposed = List.nub $ concatMap (map prettyShow . Library.exposedModules) branches
+        , desOther = List.nub $ concatMap (map prettyShow . otherModules . Library.libBuildInfo) branches
+        , desSourceDirs = List.nub $ concatMap (map getSymbolicPath . hsSourceDirs . Library.libBuildInfo) branches
         , desReexports =
             [ Reexport
               { reexportAs = prettyShow $ moduleReexportName r
@@ -208,7 +219,10 @@ metadata plan cabalFiles libraries =
         , "source-dir" .= libSource library
         , "dist-dir" .= libDist library
         , "hoogle-file" .= hoogleFile library
+        , "build-info-file" .= (libDist library </> "build-info.json")
+        , "hs-source-dirs" .= desSourceDirs described
         , "exposed-modules" .= desExposed described
+        , "other-modules" .= desOther described
         , "reexported-modules"
             .= [ object
                 [ "name" .= reexportAs r

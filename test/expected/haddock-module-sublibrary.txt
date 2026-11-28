@@ -1,0 +1,1 @@
+<project>/dist-newstyle/haddock-module/Alpha-Extras.html

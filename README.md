@@ -12,14 +12,15 @@ the hope that some will be taken on by
 |---|---|
 | [`cabal metadata`](cabal-metadata) | Prints what a project is made of, as JSON, for other tools to read. |
 | [`cabal api-diff`](cabal-api-diff) | Shows how the public API of a project's libraries changes between two commits. |
+| [`cabal haddock-module`](cabal-haddock-module) | Documents one module with Haddock, in about a second. |
 
-`cabal api-diff` asks `cabal metadata` about the project, so it needs both
-installed.
+The other two ask `cabal metadata` about the project, so they need it
+installed too.
 
 ## Installing
 
 ```
-cabal install cabal-metadata cabal-api-diff
+cabal install cabal-metadata cabal-api-diff cabal-haddock-module
 ```
 
 from a checkout of this repository. That puts the executables where cabal
@@ -46,7 +47,7 @@ is expected, and look at the difference before committing it.
 The source is formatted with fourmolu, with the settings haskell/cabal uses:
 
 ```
-fourmolu -i cabal-metadata/app cabal-api-diff/app
+fourmolu -i */app
 ```
 
 [external-commands]: https://cabal.readthedocs.io/en/latest/external-commands.html

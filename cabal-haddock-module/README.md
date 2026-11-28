@@ -1,0 +1,101 @@
+# cabal-haddock-module
+
+`cabal haddock-module` documents one module of a local package with Haddock,
+in about a second.
+
+It needs [`cabal metadata`](../cabal-metadata).
+
+```
+cabal haddock-module Data.Thing
+cabal haddock-module src/Data/Thing.hs
+```
+
+The module is given by name or by the path of its source file. It prints
+where it wrote the page:
+
+```
+/path/to/project/dist-newstyle/haddock-module/Data-Thing.html
+```
+
+`cabal haddock` documents a whole library, which has Haddock go through every
+module of it. This is for looking at the documentation of the module being
+worked on.
+
+| Option | |
+|---|---|
+| `--library LIBRARY` | The library the module is in, when more than one has a module of that name. A library is named `package`, or `package:sublibrary`. |
+| `-o DIR`, `--output DIR` | Where to write the documentation. `haddock-module` in the build directory by default. |
+| `--no-build` | Don't build the library first. |
+| `--with-haddock PATH` | The haddock to run. The one beside the compiler by default. |
+| `--haddock-option OPTION` | Another option for haddock. Can be repeated. |
+| `--builddir DIR` | The build directory to use, as for cabal. |
+| `-w GHC`, `--with-compiler GHC` | The compiler to use, as for cabal. |
+| `--project-file FILE` | The project file to use, as for cabal. |
+| `--cabal-option OPTION` | Another option to build with. Can be repeated. Give the ones the library is usually built with, so that it isn't built again. |
+
+## Build information
+
+It reads how the library is compiled from the build information that cabal
+writes when it builds with `--enable-build-info`, and builds the library that
+way first. Turning that on is a change of configuration. So the first run for
+a library configures and builds it again, and so does an ordinary
+`cabal build` after it. To have both build the same way, turn it on for the
+project, in `cabal.project.local`:
+
+```
+build-info: True
+```
+
+## How long it takes
+
+About a second for a module of a library that is already built, however many
+other modules it depends on. With the 136 modules of `Cabal-syntax`:
+
+| Module | `cabal haddock-module` |
+|---|---|
+| `Distribution.Types.Version`, which depends on few | 1.8 s |
+| `Distribution.PackageDescription.Parsec`, which depends on most | 1.8 s |
+
+Of that, haddock itself takes about 1.2 s. Running haddock on the same two
+modules with their siblings found from source, as `cabal haddock` has it do,
+takes 2.3 s and 4.8 s.
+
+## How it works
+
+The module is documented against the library as cabal has built it. The
+arguments that build the library are taken from the build information and
+changed so that:
+
+- the library's own source isn't looked in,
+- the library is depended on like any other package, so the module's siblings
+  come from what is built and not from their source,
+- nothing is written where the library is built.
+
+Haddock then only has to go through the one module.
+
+A module can import a sibling that isn't exposed, which a package doesn't let
+others import. When the library has such modules, it is registered again, in
+a package database of its own that is put last, with all its modules exposed.
+
+Which library a module is in, and where its source is, is asked of
+`cabal metadata`. None of cabal's libraries are linked.
+
+## Limits
+
+- A module made by a preprocessor, such as one from an `.hsc` file, can't be
+  documented this way. Its source has to be an `.hs` or `.lhs` file in one of
+  the library's source directories.
+- Only the modules of libraries. Not those of executables, test suites or
+  benchmarks.
+- Links go to the documentation of the whole library when `cabal haddock` has
+  been run for it. Links to other packages aren't made.
+- The module's siblings are as they were last built. A change to a sibling is
+  picked up because the library is built first, unless `--no-build` is given.
+- Tried with GHC 9.14.1 and its haddock only.
+
+## Other attempts
+
+There are two more in a fork of cabal, neither raised as a pull request:
+`cabal haddock <module>` built into cabal, and a `cabal-haddock-module` that
+links cabal's libraries. This one came after, to see whether `cabal metadata`
+and the build information are enough to do without linking them.
