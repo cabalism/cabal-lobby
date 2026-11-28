@@ -19,7 +19,7 @@
 module Main (main) where
 
 import Control.Exception (finally)
-import Control.Monad (filterM, forM, unless, when)
+import Control.Monad (filterM, forM, forM_, unless, when)
 import Data.Aeson (Value, eitherDecodeFileStrict, eitherDecodeStrict)
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.Types (Parser, parseEither, withObject, (.:), (.:?))
@@ -50,6 +50,7 @@ import System.FilePath
   , splitDirectories
   , takeDirectory
   , takeExtension
+  , takeFileName
   , (<.>)
   , (</>)
   )
@@ -444,25 +445,50 @@ packageDbs [] = []
 --
 -- When a module of the library imports one that isn't exposed, the library
 -- is registered with all its modules exposed.
+--
+-- The database is kept and used again while it would be made the same: from
+-- the same registrations, none of them changed since. Cabal registers a
+-- local library when it configures it and not each time it builds it, so
+-- the library's own changes when its @.cabal@ file does. What is in its
+-- modules is read from where it is built, which a registration only names.
+-- Making the database takes longer the more the library depends on, a fifth
+-- of a second for thirty units.
 smallDb :: FilePath -> FilePath -> Bool -> Built -> [String] -> IO FilePath
-smallDb ghcPkg scratch exposeHidden built units = do
-  createDirectoryIfMissing True db
-  found <- forM (builtUnitId built : units) $ \unit -> do
-    registered <- filterM (doesFileExist . snd) [(from, from </> unit <.> "conf") | from <- packageDbs $ builtArgs built]
-    case registered of
-      [] -> pure False
-      (from, file) : _ -> do
-        -- A registration can name files relative to where its database is.
-        registration <- replace "${pkgroot}" (takeDirectory from) . decode <$> BS.readFile file
-        let own = unit == builtUnitId built
-        writeFile (db </> unit <.> "conf") $ if own && exposeHidden then exposeAll registration else registration
-        pure True
-  unless (and $ take 1 found) . die $ "haddock-module: can't find the built library " ++ builtUnitId built ++ ". Has it been built?"
-  -- The compiler reads a database from the cache that this writes.
-  run ghcPkg ["--package-db=" ++ db, "recache"] ""
+smallDb ghcPkg dir exposeHidden built units = do
+  registrations <- fmap concat . forM (builtUnitId built : units) $ \unit ->
+    take 1 <$> filterM (doesFileExist . snd) [(from, from </> unit <.> "conf") | from <- packageDbs $ builtArgs built]
+  let own = builtUnitId built <.> "conf"
+      -- What it is made from, to tell if that is the same.
+      from = show (exposeHidden, map snd registrations)
+  unless (any ((== own) . takeFileName . snd) registrations) . die $
+    "haddock-module: can't find the built library " ++ builtUnitId built ++ ". Has it been built?"
+
+  have <- and <$> traverse doesFileExist [cache, madeFrom]
+  current <-
+    if not have
+      then pure False
+      else do
+        same <- (== from) . decode <$> BS.readFile madeFrom
+        since <- getModificationTime cache
+        changed <- or <$> traverse (fmap (> since) . getModificationTime . snd) registrations
+        pure $ same && not changed
+  unless current $ do
+    there <- doesDirectoryExist dir
+    when there $ removeDirectoryRecursive dir
+    createDirectoryIfMissing True db
+    forM_ registrations $ \(origin, file) -> do
+      -- A registration can name files relative to where its database is.
+      registration <- replace "${pkgroot}" (takeDirectory origin) . decode <$> BS.readFile file
+      writeFile (db </> takeFileName file) $
+        if takeFileName file == own && exposeHidden then exposeAll registration else registration
+    -- The compiler reads a database from the cache that this writes.
+    run ghcPkg ["--package-db=" ++ db, "recache"] ""
+    writeFile madeFrom from
   pure db
   where
-    db = scratch </> "package.db"
+    db = dir </> "package.db"
+    cache = db </> "package.cache"
+    madeFrom = dir </> "made-from"
 
 -- | The fields of a registration of a package, each as its lines. A field is
 -- a name and a colon at the start of a line, with what follows indented.
@@ -568,7 +594,8 @@ main = do
   createDirectoryIfMissing True out
   flip finally (removeIfThere scratch) $ do
     -- Only a library with modules that aren't exposed needs them exposed.
-    db <- smallDb ghcPkg scratch (not . null $ libOther library) built $ libClosure library
+    let kept = builddir </> "haddock-module-db" </> map (\c -> if c == ':' then '@' else c) (libName library)
+    db <- smallDb ghcPkg kept (not . null $ libOther library) built $ libClosure library
     -- Link to the documentation of the library itself and of what it
     -- depends on, where there is some.
     globalDb <- maybe [] (pure . List.dropWhileEnd isSpace . decode) <$> output (builtCompiler built) ["--print-global-package-db"]

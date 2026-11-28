@@ -96,7 +96,8 @@ that has only the library and what it depends on. The database of cabal's
 store has every package cabal has built for the compiler, and the compiler
 reads all of it when it starts. Where this was tried the store had 3,548
 packages and reading it took two thirds of a second, more than everything
-else haddock did.
+else haddock did. The small database is kept in the build directory and made
+again only when a registration it is made from changes.
 
 A module can import a sibling that isn't exposed, which a package doesn't let
 others import. When the library has such modules, it is registered in the

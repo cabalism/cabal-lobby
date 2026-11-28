@@ -190,4 +190,39 @@ if ! $accept; then
   asks yes "asks again when the project file has changed"
 fi
 
+# It keeps the small package database it gives haddock, and makes it again
+# only when a registration it is made from has changed. Cabal registers a
+# library when it configures it, so its registration changes when its .cabal
+# file does and not when it is only built again.
+#
+# makes EXPECTED NAME: document a module and compare whether it made the
+# database, yes or no, with what is expected.
+makes() {
+  local expected=$1 name=$2 actual=no cache=$project/dist-newstyle/haddock-module-db/alpha/package.db/package.cache
+  touch "$work/before"
+  (cd "$project" && cabal haddock-module Alpha) > /dev/null 2> "$log"
+  [ "$cache" -nt "$work/before" ] && actual=yes
+  if [ "$actual" = "$expected" ]; then
+    echo "OK haddock-module $name"
+  else
+    echo "FAIL haddock-module $name: made the package database: $actual, expected: $expected"
+    cat "$log"
+    failed=1
+  fi
+}
+
+if ! $accept; then
+  (cd "$project" && cabal haddock-module Alpha) > /dev/null 2>&1
+  makes no "doesn't make the package database again when nothing has changed"
+  touch "$project/libs/alpha/src/Alpha.hs"
+  makes no "doesn't make it again when only the module has changed"
+  echo 'another :: Int' >> "$project/libs/alpha/src/Alpha/Private.hs"
+  echo 'another = 5' >> "$project/libs/alpha/src/Alpha/Private.hs"
+  makes no "doesn't make it again when the library has only been built again"
+  echo 'module Alpha.New where' > "$project/libs/alpha/src/Alpha/New.hs"
+  sed -i 's/^    Alpha.Hidden$/    Alpha.Hidden\n    Alpha.New/' "$project/libs/alpha/alpha.cabal"
+  makes yes "makes it again when the library has a module more"
+  makes no "doesn't make it again after that"
+fi
+
 exit $failed
