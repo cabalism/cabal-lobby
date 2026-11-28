@@ -292,13 +292,15 @@ readBuilt library = do
 --
 -- The library's own source isn't looked in, and the library is depended on
 -- like any other package, so its other modules come from what is built.
--- Nothing is written where the library is built.
-argumentsForOneModule :: FilePath -> Built -> [String]
-argumentsForOneModule scratch built = go (builtArgs built) ++ ["-package-id", builtUnitId built]
+-- Nothing is written where the library is built. The package databases are
+-- replaced by one given.
+argumentsForOneModule :: FilePath -> FilePath -> Built -> [String]
+argumentsForOneModule scratch db built =
+  go (builtArgs built) ++ ["-package-db", db, "-package-id", builtUnitId built]
   where
     go (flag : _ : rest)
       | flag `elem` ["-outputdir", "-odir", "-hidir", "-hiedir", "-stubdir", "-dumpdir"] = flag : scratch : go rest
-      | flag == "-this-unit-id" = go rest
+      | flag `elem` ["-this-unit-id", "-package-db"] = go rest
     go (flag : rest)
       | isSourcePath flag = go rest
       | otherwise = flag : go rest
@@ -316,16 +318,35 @@ packageDbs ("-package-db" : db : rest) = db : packageDbs rest
 packageDbs (_ : rest) = packageDbs rest
 packageDbs [] = []
 
--- | A package database with the library registered in it with all of its
--- modules exposed, for a module that imports one that isn't. The compiler
--- takes a package from the last database that has it.
-exposingDb :: FilePath -> FilePath -> Built -> IO FilePath
-exposingDb ghcPkg scratch built = do
-  let dbs = map ("--package-db=" ++) . packageDbs $ builtArgs built
-  described <- output ghcPkg $ ["--no-user-package-db"] ++ dbs ++ ["describe", "--ipid", builtUnitId built]
-  registration <- maybe (die $ "haddock-module: can't find the built library " ++ builtUnitId built ++ ". Has it been built?") (pure . exposeAll . decode) described
-  run ghcPkg ["init", db] ""
-  run ghcPkg ["--package-db=" ++ db, "register", "--force", "-v0", "-"] registration
+-- | A package database with only the library and what it depends on, to use
+-- in place of the databases the library is built with.
+--
+-- The database of cabal's store has every package cabal has ever built for
+-- the compiler, thousands of them, and the compiler reads all of it when it
+-- starts. That took two thirds of a second here, most of the time haddock
+-- took. A database is a directory with a registration for each unit, in a
+-- file named for the unit, so a small one is made by copying those of the
+-- units wanted. The units that come with the compiler are in its own
+-- database, which it reads anyway.
+--
+-- When a module of the library imports one that isn't exposed, the library
+-- is registered with all its modules exposed.
+smallDb :: FilePath -> FilePath -> Bool -> Built -> [String] -> IO FilePath
+smallDb ghcPkg scratch exposeHidden built units = do
+  createDirectoryIfMissing True db
+  found <- forM (builtUnitId built : units) $ \unit -> do
+    registered <- filterM (doesFileExist . snd) [(from, from </> unit <.> "conf") | from <- packageDbs $ builtArgs built]
+    case registered of
+      [] -> pure False
+      (from, file) : _ -> do
+        -- A registration can name files relative to where its database is.
+        registration <- replace "${pkgroot}" (takeDirectory from) . decode <$> BS.readFile file
+        let own = unit == builtUnitId built
+        writeFile (db </> unit <.> "conf") $ if own && exposeHidden then exposeAll registration else registration
+        pure True
+  unless (and $ take 1 found) . die $ "haddock-module: can't find the built library " ++ builtUnitId built ++ ". Has it been built?"
+  -- The compiler reads a database from the cache that this writes.
+  run ghcPkg ["--package-db=" ++ db, "recache"] ""
   pure db
   where
     db = scratch </> "package.db"
@@ -426,7 +447,7 @@ main = do
   createDirectoryIfMissing True out
   flip finally (removeIfThere scratch) $ do
     -- Only a library with modules that aren't exposed needs them exposed.
-    exposing <- if null (libOther library) then pure [] else (\db -> ["-package-db", db]) <$> exposingDb ghcPkg scratch built
+    db <- smallDb ghcPkg scratch (not . null $ libOther library) built $ libClosure library
     -- Link to the documentation of the library itself and of what it
     -- depends on, where there is some.
     globalDb <- maybe [] (pure . List.dropWhileEnd isSpace . decode) <$> output (builtCompiler built) ["--print-global-package-db"]
@@ -435,7 +456,7 @@ main = do
       haddock
       ( ["--html", "--odir=" ++ out, "--title=" ++ modul]
           ++ links
-          ++ map ("--optghc=" ++) (argumentsForOneModule scratch built ++ exposing)
+          ++ map ("--optghc=" ++) (argumentsForOneModule scratch db built)
           ++ optHaddockOptions opts
           ++ [source]
       )

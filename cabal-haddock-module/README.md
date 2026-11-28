@@ -49,16 +49,20 @@ build-info: True
 ## How long it takes
 
 About a second for a module of a library that is already built, however many
-other modules it depends on. With the 136 modules of `Cabal-syntax`:
+other modules it depends on. With the 136 modules of `Cabal-syntax`, with
+GHC 9.14.1:
 
-| Module | `cabal haddock-module` |
-|---|---|
-| `Distribution.Types.Version`, which depends on few | 1.8 s |
-| `Distribution.PackageDescription.Parsec`, which depends on most | 1.8 s |
+| Module | | with `--no-build` |
+|---|---|---|
+| `Distribution.Types.Version`, which depends on few | 1.0 s | 0.75 s |
+| `Distribution.PackageDescription.Parsec`, which depends on most | 0.95 s | 0.8 s |
 
-Of that, haddock itself takes about 1.2 s. Running haddock on the same two
-modules with their siblings found from source, as `cabal haddock` has it do,
-takes 2.3 s and 4.8 s.
+Of that, haddock itself takes about 0.4 s, asking `cabal metadata` 0.2 s, and
+having cabal find that there is nothing to build 0.3 s.
+
+Running haddock on the same two modules with their siblings found from
+source, as `cabal haddock` has it do, takes 2.1 s and 4.5 s for haddock
+alone.
 
 ## How it works
 
@@ -73,9 +77,16 @@ changed so that:
 
 Haddock then only has to go through the one module.
 
+The package databases the library is built with are replaced by a small one
+that has only the library and what it depends on. The database of cabal's
+store has every package cabal has built for the compiler, and the compiler
+reads all of it when it starts. Where this was tried the store had 3,548
+packages and reading it took two thirds of a second, more than everything
+else haddock did.
+
 A module can import a sibling that isn't exposed, which a package doesn't let
-others import. When the library has such modules, it is registered again, in
-a package database of its own that is put last, with all its modules exposed.
+others import. When the library has such modules, it is registered in the
+small database with all its modules exposed.
 
 Which library a module is in, where its source is and what it depends on is
 asked of `cabal metadata`. None of cabal's libraries are linked.
@@ -98,6 +109,11 @@ the unit's documentation is.
   installed with their documentation, with `documentation: True`.
 - The module's siblings are as they were last built. A change to a sibling is
   picked up because the library is built first, unless `--no-build` is given.
+- Options for the compiler that aren't in the `.cabal` file, such as
+  `ghc-options` given in the project file or on the command line, aren't in
+  cabal's build information, so the module is documented without them.
+- Haddock's `--no-compilation`, which reads documentation from what is built
+  and so would be faster still, makes GHC 9.14.1 panic. It isn't used.
 - Tried with GHC 9.14.1 and its haddock only.
 
 ## Other attempts
