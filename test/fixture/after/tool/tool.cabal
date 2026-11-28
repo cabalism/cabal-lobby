@@ -1,0 +1,14 @@
+cabal-version: 3.0
+name:          tool
+version:       0.1
+build-type:    Simple
+
+-- A package without a library.
+executable tool
+  hs-source-dirs:   app
+  main-is:          Main.hs
+  build-depends:
+    , alpha
+    , base
+
+  default-language: Haskell2010

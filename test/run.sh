@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Run the commands on a small project and compare what they print with what
+# is expected, in test/expected.
+#
+#   test/run.sh            # compare
+#   test/run.sh --accept   # write what they print as what is expected
+#
+# The project is test/fixture: one tree from before a set of changes to its
+# public API and one from after. They are committed one after the other to a
+# git repository in a temporary directory, as api-diff compares commits.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+accept=false
+[ "${1:-}" = --accept ] && accept=true
+
+# The commands are external commands of cabal, so they go on the path.
+cd "$root"
+cabal build -v0 cabal-metadata cabal-api-diff
+PATH="$(dirname "$(cabal list-bin -v0 cabal-metadata)"):$(dirname "$(cabal list-bin -v0 cabal-api-diff)"):$PATH"
+
+work=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$work"' EXIT
+project=$work/project
+log=$work/log
+
+commit() {
+  git -C "$project" add -A
+  git -C "$project" -c user.name=test -c user.email=test@example.invalid commit -q -m "$1"
+}
+
+# Replace everything but the repository itself with a tree of the fixture.
+checkout() {
+  find "$project" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+  cp -r "$here/fixture/$1/." "$project"
+  echo 'dist-newstyle*' > "$project/.gitignore"
+}
+
+git init -q -b main "$project"
+checkout before
+commit before
+git -C "$project" switch -q -c change
+checkout after
+commit after
+
+# Take out what differs from one run or one machine to the next: where the
+# project is, the compiler and platform, and the commits.
+normalise() {
+  sed -E \
+    -e "s|$project|<project>|g" \
+    -e 's|/build/[^/]+/ghc-[^/]+/|/build/<platform>/<compiler>/|g' \
+    -e 's|"abi": "[^"]*"|"abi": "<abi>"|' \
+    -e 's|"id": "ghc-[^"]*"|"id": "<compiler>"|' \
+    -e 's|^API change from [0-9a-f]+ to [0-9a-f]+|API change from <from> to <to>|'
+}
+
+failed=0
+
+# check NAME COMMAND...: run a command in the project and compare what it
+# prints with test/expected/NAME.
+check() {
+  local name=$1 expected=$here/expected/$1 actual=$work/actual
+  shift
+  if ! (cd "$project" && "$@") 2> "$log" | normalise > "$actual"; then
+    echo "FAIL $name: the command failed"
+    cat "$log"
+    failed=1
+  elif $accept; then
+    mkdir -p "$here/expected"
+    cp "$actual" "$expected"
+    echo "ACCEPT $name"
+  elif diff -u "$expected" "$actual"; then
+    echo "OK $name"
+  else
+    echo "FAIL $name"
+    failed=1
+  fi
+}
+
+check metadata.json cabal metadata
+check api-diff.md cabal api-diff main change
+check api-diff-names.md cabal api-diff --detail names main change
+check changelog.md cabal api-diff --changelog main change
+check api-diff-alpha.md cabal api-diff --package alpha main change
+
+# With no commits given, the comparison is from where the branch forked from
+# main to the working tree, which here is the same comparison.
+if ! $accept; then
+  check api-diff.md cabal api-diff
+fi
+
+exit $failed

@@ -1,0 +1,39 @@
+cabal-version: 3.0
+name:          cabal-metadata
+version:       0.1.0.0
+synopsis:      Print what a cabal project is made of, as JSON
+description:
+  An external command of cabal. With the @cabal-metadata@ executable on the
+  path, @cabal metadata@ prints the local packages of the project and their
+  libraries as JSON, for other tools to read.
+
+license:       MPL-2.0
+license-file:  LICENSE
+author:        Phil de Joux
+maintainer:    Phil de Joux
+category:      Distribution
+build-type:    Simple
+homepage:      https://github.com/cabalism/cabal-lobby
+bug-reports:   https://github.com/cabalism/cabal-lobby/issues
+
+source-repository head
+  type:     git
+  location: https://github.com/cabalism/cabal-lobby
+  subdir:   cabal-metadata
+
+executable cabal-metadata
+  default-language: GHC2021
+  main-is:          Main.hs
+  other-modules:    ProjectPlan
+  hs-source-dirs:   app
+  ghc-options:      -Wall
+  build-depends:
+    , aeson                 ^>=2.2
+    , base                  >=4.18 && <5
+    , bytestring
+    , Cabal-syntax          >=3.10 && <3.19
+    , containers
+    , directory
+    , filepath
+    , optparse-applicative  >=0.18 && <0.20
+    , process

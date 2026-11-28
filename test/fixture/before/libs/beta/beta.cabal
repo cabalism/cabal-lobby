@@ -1,0 +1,21 @@
+cabal-version: 3.0
+name:          beta
+version:       0.1
+build-type:    Simple
+
+library
+  hs-source-dirs:     src
+  exposed-modules:    Beta
+
+  -- From another local package, from a package outside the project, and the
+  -- library's own module under another name.
+  reexported-modules:
+    alpha:Alpha as Beta.Alpha,
+    Data.Maybe as Beta.Outside,
+    Beta as Beta.Again
+
+  build-depends:
+    , alpha
+    , base
+
+  default-language:   Haskell2010

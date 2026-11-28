@@ -1,0 +1,27 @@
+cabal-version: 3.0
+name:          alpha
+version:       0.1
+build-type:    Simple
+
+library
+  hs-source-dirs:   src
+  exposed-modules:
+    Alpha
+    Alpha.Hidden
+
+  other-modules:    Alpha.Private
+  build-depends:    base
+  default-language: Haskell2010
+
+library extras
+  visibility:       public
+  hs-source-dirs:   extras
+  exposed-modules:  Alpha.Extras
+  build-depends:    base
+  default-language: Haskell2010
+
+library internal
+  hs-source-dirs:   internal
+  exposed-modules:  Alpha.Internal
+  build-depends:    base
+  default-language: Haskell2010

@@ -1,1 +1,52 @@
 # cabal-lobby
+
+Experimental external commands for cabal, waiting to be let in.
+
+Cabal runs an executable named `cabal-<command>` that is on the path when it
+is asked for `cabal <command>`. This is a place to try such commands out, with
+the hope that some will be taken on by
+[haskell/cabal](https://github.com/haskell/cabal). See cabal's
+[external commands][external-commands].
+
+| Command | What it does |
+|---|---|
+| [`cabal metadata`](cabal-metadata) | Prints what a project is made of, as JSON, for other tools to read. |
+| [`cabal api-diff`](cabal-api-diff) | Shows how the public API of a project's libraries changes between two commits. |
+
+`cabal api-diff` asks `cabal metadata` about the project, so it needs both
+installed.
+
+## Installing
+
+```
+cabal install cabal-metadata cabal-api-diff
+```
+
+from a checkout of this repository. That puts the executables where cabal
+installs them, which has to be on the path.
+
+## Status
+
+These are experiments. Each has been tried on the project in `test/fixture`
+and on the cabal repository itself, with one compiler, GHC 9.14.1, on Linux.
+
+## Testing
+
+```
+test/run.sh
+```
+
+builds the commands, makes a git repository from `test/fixture` in a temporary
+directory, runs the commands in it and compares what they print with
+`test/expected`. Run `test/run.sh --accept` to record what they print as what
+is expected, and look at the difference before committing it.
+
+## Formatting
+
+The source is formatted with fourmolu, with the settings haskell/cabal uses:
+
+```
+fourmolu -i cabal-metadata/app cabal-api-diff/app
+```
+
+[external-commands]: https://cabal.readthedocs.io/en/latest/external-commands.html
