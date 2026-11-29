@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ["main"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    # One compiler: test/expected/metadata.json names the units that come
+    # with GHC 9.14.
+    - uses: haskell-actions/setup@v2
+      id: setup
+      with:
+        ghc-version: "9.14.1"
+        cabal-version: "3.18.2.0"
+
+    # The plan says which dependencies there are, so it is the key they are
+    # kept under.
+    - name: Plan
+      run: cabal build -v0 --dry-run all
+
+    - uses: actions/cache@v6
+      with:
+        path: ${{ steps.setup.outputs.cabal-store }}
+        key: store-${{ steps.setup.outputs.ghc-version }}-${{ hashFiles('dist-newstyle/cache/plan.json') }}
+        restore-keys: store-${{ steps.setup.outputs.ghc-version }}-
+
+    - name: Build
+      run: cabal build -v0 all
+
+    - name: Test
+      run: test/run.sh
+
+  format:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: haskell-actions/run-fourmolu@v13
+      with:
+        version: "0.12.0.0"
+        pattern: |
+          */app/**/*.hs

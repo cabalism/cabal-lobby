@@ -42,6 +42,9 @@ directory, runs the commands in it and compares what they print with
 `test/expected`. Run `test/run.sh --accept` to record what they print as what
 is expected, and look at the difference before committing it.
 
+CI runs the same script, and checks the formatting, on each pull request and
+each push to `main`.
+
 ## Formatting
 
 The source is formatted with fourmolu, with the settings haskell/cabal uses:
