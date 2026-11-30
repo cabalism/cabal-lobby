@@ -1,0 +1,70 @@
+---
+title: Developing
+---
+
+The [repository](https://github.com/cabalism/cabal-lobby) has one package for
+each command, in a directory of its name. Experiments go on branches.
+
+## Testing
+
+```
+$ test/run.sh
+```
+
+builds the commands, makes a git repository from `test/fixture` in a temporary
+directory, runs the commands in it and compares what they print with
+`test/expected`.
+
+```
+$ test/run.sh --accept
+```
+
+records what they print as what is expected. Look at the difference before
+committing it.
+
+The fixture is two trees of a small project, `before` and `after` a set of
+changes to its public API. They are committed one after the other, as
+`cabal api-diff` compares commits.
+
+CI runs the same script with GHC 9.10, 9.12 and 9.14, and checks the
+formatting, on each pull request and each push to `main`.
+
+::: {.callout-tip}
+## Testing with another compiler
+
+The script uses the `ghc` and `cabal` that are on the path. To test with
+another compiler, put a directory with the `ghc`, `ghc-pkg` and `haddock` of
+that compiler first on the path.
+:::
+
+## Formatting
+
+The source is formatted with fourmolu, with the settings haskell/cabal uses:
+
+```
+$ fourmolu -i */app
+```
+
+## Package descriptions
+
+Each `.cabal` file is generated from the `package.dhall` beside it with
+[hpack-dhall](https://github.com/cabalism/hpack-dhall), and both are
+committed. What the packages have in common is in `defaults.dhall`. After
+changing either, generate the `.cabal` files again:
+
+```
+$ for package in cabal-*/; do (cd $package && dhall-hpack-cabal); done
+```
+
+and format the `.dhall` files with `dhall format`.
+
+## These pages
+
+The site is made with [Quarto](https://quarto.org), from `docs`:
+
+```
+$ quarto preview docs
+```
+
+Examples of what the commands print are included from `test/expected`, so
+they are what the tests compare against.

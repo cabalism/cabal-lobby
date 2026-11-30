@@ -1,0 +1,48 @@
+project:
+  type: website
+
+website:
+  title: cabal-lobby
+  repo-url: https://github.com/cabalism/cabal-lobby
+  repo-subdir: docs
+  repo-actions: [source, issue]
+  navbar:
+    right:
+      - icon: github
+        href: https://github.com/cabalism/cabal-lobby
+        aria-label: GitHub
+  sidebar:
+    style: "floating"
+    search: true
+    contents:
+      - href: index.qmd
+        text: Introduction
+      - href: install.qmd
+        text: Getting started
+      - section: Commands
+        contents:
+          - href: metadata.qmd
+            text: cabal metadata
+          - href: api-diff.qmd
+            text: cabal api-diff
+          - href: haddock-module.qmd
+            text: cabal haddock-module
+      - section: Behind the commands
+        contents:
+          - href: haddock-module-speed.qmd
+            text: Why haddock-module is fast
+          - href: for-cabal.qmd
+            text: What cabal could take on
+      - href: developing.qmd
+        text: Developing
+
+format:
+  html:
+    theme:
+      light: cosmo
+      dark: darkly
+    css: styles.css
+    toc: true
+
+filters:
+  - include-code-files

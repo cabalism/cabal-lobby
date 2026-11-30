@@ -1,0 +1,143 @@
+---
+title: cabal api-diff
+---
+
+`cabal api-diff` shows how the public API of the libraries of a cabal project
+differs between two commits, or between a commit and the working tree.
+
+It needs [`cabal metadata`](metadata.qmd) and git.
+
+## Using it
+
+```
+cabal api-diff            # from where the branch forked, to the working tree
+cabal api-diff FROM       # from a commit, to the working tree
+cabal api-diff FROM TO    # from one commit to another
+```
+
+Like `git diff`, it takes up to two commits. A commit can be anything git
+knows as one: a hash, a tag or a branch. With none, it compares from where the
+current branch forked from `master` or `main`.
+
+| Option | |
+|---|---|
+| `--package PKG` | A package to compare. Can be repeated. Without it, every local package of the project that has a library is compared. |
+| `--detail LEVEL` | How much to show of each change, `names` or `diff`. See [what it shows](#what-it-shows). |
+| `--changelog` | Group the changes for a changelog entry. |
+| `--write FILE` | Write to a file, not to standard output. |
+| `-w GHC`, `--with-compiler GHC` | The compiler to use, as for cabal. |
+| `--project-file FILE` | The project file to use, as for cabal. |
+| `--cabal-option OPTION` | Another option to build with, such as a constraint. Can be repeated. |
+| `--builddir DIR` | Where to build and to keep listings. `dist-newstyle-api-diff` by default. |
+
+## What it shows
+
+Each exported declaration whose type changed, that was removed or that was
+added. What it prints is markdown, for pasting into a pull request or a
+changelog.
+
+The examples here are from the tests, which compare two commits of a project
+of two packages. Between them `alpha` changes the type of `count`, and of
+`hidden` and `bonus` in other modules, and renames `spare` to `extra` with a
+new type. `beta` changes the type of `beta`, reexports `alpha`'s module
+`Alpha` as `Beta.Alpha`, and changes which module of `base` it reexports as
+`Beta.Outside`.
+
+::: {.panel-tabset}
+
+## By module
+
+`cabal api-diff main change`
+
+The default, `--detail diff`. A summary for each library, then the old and
+new declarations of each module in diff blocks. The commits are named in the
+first line, where the tests have `<from>` and `<to>`.
+
+```{.markdown include="../test/expected/api-diff.md"}
+```
+
+## Names
+
+`cabal api-diff --detail names main change`
+
+The names are listed as markdown and the diff blocks are folded away below
+them in a `details` element. Delete that element to keep only the names.
+
+```{.markdown include="../test/expected/api-diff-names.md"}
+```
+
+## For a changelog
+
+`cabal api-diff --changelog main change`
+
+The changes are grouped into those that change type, those removed and those
+added. A declaration that can be imported from several modules is listed
+once. The default becomes `--detail names`.
+
+```{.markdown include="../test/expected/changelog.md"}
+```
+
+## One package
+
+`cabal api-diff --package alpha main change`
+
+```{.markdown include="../test/expected/api-diff-alpha.md"}
+```
+
+:::
+
+### As it renders
+
+The changelog output above, as GitHub or a changelog would show it:
+
+::: {.callout-note appearance="minimal"}
+{{< include ../test/expected/changelog.md >}}
+:::
+
+## What counts as public
+
+What can be imported from the local packages of the project:
+
+- the exposed modules of each main library and of each public sublibrary,
+  including a module that hides itself from the documentation with
+  `OPTIONS_HADDOCK hide`,
+- their reexported modules, under the names they are reexported as.
+
+Modules that aren't exposed, and the modules of private sublibraries, aren't
+part of it.
+
+A reexported module is marked with who reexports it. What is in it is known
+when it is from a local library. When it is from a package outside the
+project, only the reexport itself is listed, so adding, removing or
+redirecting it shows up but a change within it doesn't.
+
+::: {.callout-tip}
+## Why reexports matter
+
+A package that reexports the modules of another has their API as part of its
+own. `Cabal` reexports 135 modules of `Cabal-syntax`, so a change to one of
+those is a change for someone who depends only on `Cabal`.
+:::
+
+## Limits
+
+- The API is that of one compiler, one platform and one set of flags.
+- It tells that a declaration changed, not whether the change breaks anything
+  for those who use it.
+- Deprecations aren't shown.
+- Listings that are kept for a commit are kept by compiler and commit only.
+  After changing a `--cabal-option` that affects the API, delete the
+  `listings` directory in the build directory.
+- Only git is known as a way to get the source of a commit.
+
+## How it works
+
+The API of a version of the source is taken from the Hoogle listing that
+`cabal haddock --haddock-hoogle` writes: a text file with every exported
+declaration of every exposed module, with its type. Which libraries there
+are, which modules each exposes and reexports, and where each listing is
+written is asked of `cabal metadata`.
+
+A commit is checked out into a git worktree under the build directory, so the
+working tree is left alone, and its listings are kept so that it is only
+built once.

@@ -1,0 +1,65 @@
+---
+title: Getting started
+---
+
+## Installing
+
+The commands aren't on Hackage. From a checkout of the
+[repository](https://github.com/cabalism/cabal-lobby):
+
+```
+$ git clone https://github.com/cabalism/cabal-lobby
+$ cd cabal-lobby
+$ cabal install cabal-metadata cabal-api-diff cabal-haddock-module
+```
+
+That puts the executables where cabal installs them, which has to be on the
+path. `cabal path --installdir` says where that is.
+
+::: {.callout-note}
+## Install `cabal-metadata` with the others
+
+`cabal api-diff` and `cabal haddock-module` run `cabal metadata` to find out
+about the project. A `.cabal` file has no way for one package to say it needs
+the executable of another when it runs, so cabal won't install it for you.
+:::
+
+## What is needed
+
+| | |
+|---|---|
+| GHC | 9.10, 9.12 or 9.14 to build the commands. |
+| cabal | One that runs external commands. The tests use 3.18. |
+| git | For `cabal api-diff`, which compares commits. |
+
+With GHC 9.8, `cabal haddock` documents a library that is already built from
+its interface files, which have no documentation in them, and the pages come
+out empty. So `cabal haddock-module` has nothing there to link to for a local
+dependency.
+
+## How cabal finds them
+
+When cabal is asked for a command it doesn't have, such as `cabal metadata`,
+it looks on the path for an executable named `cabal-metadata` and runs it
+with the rest of the arguments. It tells the executable where cabal itself is
+with the `CABAL_EXTERNAL_CABAL_PATH` environment variable, and the commands
+here use that cabal for anything they ask of it.
+
+Each command can also be run by its own name:
+
+```
+$ cabal-metadata --help
+```
+
+## Trying them out
+
+Any project will do. In one:
+
+```
+$ cabal metadata
+$ cabal api-diff
+$ cabal haddock-module Some.Module
+```
+
+The first builds nothing. The other two build the libraries of the project,
+`cabal api-diff` in a build directory of its own.

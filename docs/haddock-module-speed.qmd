@@ -1,0 +1,114 @@
+---
+title: Why haddock-module is fast
+---
+
+Being fast is the point of [`cabal haddock-module`](haddock-module.qmd). This
+is where the time went and what was done about it.
+
+## How long it takes
+
+About half a second for a module of a library that is already built, however
+many other modules it depends on. With
+`Distribution.PackageDescription.Parsec`, which depends on most of the 136
+modules of `Cabal-syntax`, with GHC 9.14.1:
+
+| | |
+|---|---|
+| Nothing has changed | 0.5 s |
+| The module has changed | 0.5 s |
+| Another module has changed, so the library is built | as long as the build takes, then 0.5 s |
+
+Of the 0.5 s, haddock itself takes about 0.4 s.
+
+For comparison, on the same module:
+
+| | |
+|---|---|
+| `cabal build` after a change to the module | 5.4 s |
+| Haddock alone, with the module's siblings found from source as `cabal haddock` has it do | 4.5 s |
+
+## Where the time went
+
+Each step took something off. The times are for the same module as above.
+
+| Step | Time after |
+|---|---|
+| Document the one module against the built library | 1.8 s |
+| Give haddock a small package database | 1.0 s |
+| Don't build when only the module has changed | 0.7 s |
+| Keep what `cabal metadata` says | 0.52 s |
+| Keep the small package database | 0.48 s |
+
+### One module against the built library
+
+The arguments that build the library are taken from cabal's build
+information and changed so that:
+
+- the library's own source isn't looked in,
+- the library is depended on like any other package, so the module's siblings
+  come from what is built and not from their source,
+- nothing is written where the library is built.
+
+Haddock then only has to go through the one module.
+
+A module can import a sibling that isn't exposed, which a package doesn't let
+others import. When the library has such modules, it is registered for
+haddock with all its modules exposed.
+
+### A small package database
+
+The package databases the library is built with are replaced by a small one
+that has only the library and what it depends on.
+
+The database of cabal's store has every package cabal has built for the
+compiler, and the compiler reads all of it when it starts. Where this was
+tried the store had 3,548 packages and reading it took two thirds of a
+second, more than everything else haddock did.
+
+### No build for a change to the module alone
+
+Asking cabal to build, to be sure the library is up to date, compiles the
+module that was just saved and every module that depends on it. None of that
+is needed to document the module from its source. So the command looks at
+what has changed itself, and asks cabal to build only when it is
+[something other than the module](haddock-module.qmd#when-it-builds).
+
+### What is kept between runs
+
+What `cabal metadata` says is kept in the build directory and used again for
+as long as it would say the same: while the options are the same and neither
+the project files, the `.cabal` files of the local packages nor cabal's plan
+have changed. Asking takes a fifth of a second.
+
+The small package database is kept too, and made again only when a
+registration it is made from changes. Cabal registers a local library once,
+after it first builds it, and again only after it configures it again. So
+the database outlives most builds.
+
+## How links are found
+
+Each unit the library depends on, directly or through others, is looked up in
+the package databases the library is built with. A package database is a
+directory with a file for each unit, and that file says where the unit's
+documentation is. Reading those files directly is much quicker than asking
+`ghc-pkg` about the store, which took 1.4 s.
+
+## What wasn't done
+
+- Haddock's `--no-compilation`, which reads documentation from what is built
+  and so would be faster still, makes GHC 9.14.1 panic. It isn't used.
+- The page isn't trimmed. Haddock writes its style sheets and scripts beside
+  the page each time.
+
+## Linking none of cabal's libraries
+
+Which library a module is in, where its source is and what it depends on is
+asked of `cabal metadata`. How the library is compiled is read from cabal's
+build information. That is all the command needs to know of the project, so
+it links neither `Cabal` nor `cabal-install`.
+
+There are two earlier attempts in a fork of cabal, neither raised as a pull
+request: `cabal haddock <module>` built into cabal, and a
+`cabal-haddock-module` that links cabal's libraries. This one came after, to
+see whether `cabal metadata` and the build information are enough to do
+without linking them. They are.

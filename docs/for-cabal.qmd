@@ -1,0 +1,90 @@
+---
+title: What cabal could take on
+---
+
+The commands here are written as external commands so that they can be tried
+without changing cabal. Writing them that way shows what an external command
+can't find out, or can only find out the long way round. These are the
+things that cabal could take on, from the smallest to the largest.
+
+## A command to ask about the project
+
+A tool that works on a project needs to know which packages there are, where
+they are, what libraries they have and which modules are in each. Cabal has
+no command to ask. [`cabal metadata`](metadata.qmd) stands in for one, and
+both of the other commands here depend on it.
+
+What it has to do to answer:
+
+| It needs | Where it gets it | What that costs |
+|---|---|---|
+| The local packages, where they are built, what they depend on | `plan.json`, after `cabal build --dry-run` | A plan each time it is asked. |
+| The modules of each library | The `.cabal` file, parsed with `Cabal-syntax` | It is tied to a version of `Cabal-syntax`, and can't read a package that needs a newer one. |
+| Which modules there are with the flags and platform of the build | Nothing has this | It lists the modules of every branch of the conditionals. |
+| Where a reexported module is from | Worked out from the modules the libraries expose | A guess at what cabal already knows. |
+
+A command built into cabal would have all of this as cabal has resolved it,
+and for every kind of component, not only libraries. It would also free
+external commands from linking cabal's libraries: with it, neither
+`cabal api-diff` nor `cabal haddock-module` links any of them.
+
+::: {.callout-note}
+## What the two commands ask for
+
+`cabal api-diff` uses the libraries, whether each is public, its exposed and
+reexported modules, and where its Hoogle listing is written.
+`cabal haddock-module` uses the modules and source directories of each
+library, its unit id, what it depends on, and where its build information
+is.
+:::
+
+## Build information that doesn't need asking for
+
+Cabal writes how a component is compiled to `build-info.json` when it builds
+with `--enable-build-info`. That is what
+[`cabal haddock-module`](haddock-module.qmd) reads. Two things about it get
+in the way:
+
+- **Asking for it is a change of configuration.** Turning it on configures
+  and builds the component again, and turning it off does so once more. A
+  tool can't read it without either disturbing the build or having the user
+  set `build-info: True` for the project first. It changes nothing about
+  what is built, so it needn't be part of the configuration.
+- **It leaves out some compiler options.** Those given as `ghc-options` in
+  the project file or on the command line aren't in it.
+
+## One module with Haddock
+
+`cabal haddock` goes through every module of a library to document one.
+[`cabal haddock-module`](haddock-module.qmd) shows that one module can be
+documented in about half a second against the library as it is built, and
+[how](haddock-module-speed.qmd). Cabal could do the same for
+`cabal haddock` given a module, which is asked for in
+[haskell/cabal#8660](https://github.com/haskell/cabal/issues/8660).
+
+Two findings that apply to cabal itself:
+
+- The compiler reads the whole of the store's package database when it
+  starts. A database of only what a component depends on saved two thirds of
+  a second for each run of haddock, with a store of 3,548 packages.
+- With GHC 9.8, `cabal haddock` on a library that is already built writes
+  pages with no declarations.
+
+## A report of API changes
+
+[`cabal api-diff`](api-diff.qmd) says what a branch changes in the public
+API of a project, in a form for a pull request or a changelog entry. It
+could be a command of cabal, or a check in a project's CI that a change to
+the API comes with a changelog entry.
+
+What it does that matters for a project the size of cabal:
+
+- **Reexported modules are part of the API of the package that reexports
+  them.** `Cabal` reexports 135 modules of `Cabal-syntax`.
+- **Public sublibraries are compared, and private ones aren't.**
+- **The packages are the ones the project file says there are.**
+
+Other tools compare the API of Haskell packages, among them
+[packdiff](https://github.com/composewell/packdiff),
+[print-api](https://github.com/Kleidukos/print-api) and
+[hackage-diff](https://github.com/blitzcode/hackage-diff).

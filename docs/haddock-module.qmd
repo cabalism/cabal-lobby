@@ -1,0 +1,140 @@
+---
+title: cabal haddock-module
+---
+
+`cabal haddock-module` documents one module of a local package with Haddock,
+in about half a second.
+
+`cabal haddock` documents a whole library, which has Haddock go through every
+module of it. This is for looking at the documentation of the module being
+worked on.
+
+It needs [`cabal metadata`](metadata.qmd).
+
+## Using it
+
+```
+cabal haddock-module Data.Thing
+cabal haddock-module src/Data/Thing.hs
+```
+
+The module is given by name or by the path of its source file. It prints
+where it wrote the page:
+
+```
+/path/to/project/dist-newstyle/haddock-module/Data-Thing.html
+```
+
+| Option | |
+|---|---|
+| `--library LIBRARY` | The library the module is in, when more than one has a module of that name. A library is named `package`, or `package:sublibrary`. |
+| `-o DIR`, `--output DIR` | Where to write the documentation. `haddock-module` in the build directory by default. |
+| `--no-build` | Never build the library first. |
+| `--watch` | Keep running, and document the module again each time its source file changes. |
+| `--with-haddock PATH` | The haddock to run. The one beside the compiler by default. |
+| `--haddock-option OPTION` | Another option for haddock. Can be repeated. |
+| `--builddir DIR` | The build directory to use, as for cabal. |
+| `-w GHC`, `--with-compiler GHC` | The compiler to use, as for cabal. |
+| `--project-file FILE` | The project file to use, as for cabal. |
+| `--cabal-option OPTION` | Another option to build with. Can be repeated. Give the ones the library is usually built with, so that it isn't built again. |
+
+## Before the first run
+
+::: {.callout-important}
+## Turn on build information for the project
+
+The command reads how the library is compiled from the build information
+that cabal writes when it builds with `--enable-build-info`, and builds the
+library that way first. Turning that on is a change of configuration. So the
+first run for a library configures and builds it again, and so does an
+ordinary `cabal build` after it.
+
+To have both build the same way, turn it on for the project, in
+`cabal.project.local`:
+
+```
+build-info: True
+```
+:::
+
+## Watching
+
+```
+cabal haddock-module --watch Data.Thing
+```
+
+documents the module, then again each time its source file is saved, until it
+is interrupted. It prints where the page is, then a line for each time with
+how long it took:
+
+```
+/path/to/project/dist-newstyle/haddock-module/Data-Thing.html
+Data.Thing: 0.47s
+Data.Thing: failed
+Data.Thing: 0.46s
+```
+
+A failure, which haddock explains above the line, doesn't end it, as a module
+is often saved in a state that doesn't compile. The page isn't reloaded in a
+browser.
+
+The file is looked at ten times a second. A change to another module of the
+library doesn't set it off, but is picked up, with a build, the next time the
+module is saved.
+
+## When it builds
+
+The module is documented from its source, against the rest of the library as
+it is built. So the library is built first only when something other than the
+module has changed since it was last built:
+
+- another source file of the library, or of a local library it depends on,
+- a `.cabal` file of theirs,
+- the project file.
+
+It says so when it builds:
+
+```
+haddock-module: building alpha
+```
+
+After a change to the module alone nothing is built. That is the usual case,
+of looking at the documentation being written, and a build then would compile
+the module and every module that depends on it only for haddock to go through
+the module again.
+
+## Links
+
+Links are made to the documentation of the library itself and of the packages
+it depends on, where there is some.
+
+| For | There is documentation |
+|---|---|
+| A local package | Once `cabal haddock` has been run for it. |
+| Another package | When it was installed with its documentation, with `documentation: True`. |
+
+## Limits
+
+- A module made by a preprocessor, such as one from an `.hsc` file, can't be
+  documented this way. Its source has to be an `.hs` or `.lhs` file in one of
+  the library's source directories.
+- Only the modules of libraries. Not those of executables, test suites or
+  benchmarks.
+- What counts as a change that needs a build is a newer source file, `.cabal`
+  file or project file. A change to something else that goes into the
+  library, such as a C source or a file a project file imports, isn't seen.
+  Run `cabal build` after one.
+- What `cabal metadata` says is kept, and asked for again when a project
+  file, a `.cabal` file of a local package or cabal's plan changes. A package
+  added to the project without a change to one of those, by a file that
+  matches a pattern in the project file, isn't seen until one of them
+  changes. Nor is a change of the compiler that is found on the path. Delete
+  `haddock-module-metadata.json` in the build directory to have it ask.
+- Options for the compiler that aren't in the `.cabal` file, such as
+  `ghc-options` given in the project file or on the command line, aren't in
+  cabal's build information, so the module is documented without them.
+- With GHC 9.8 there are no links to a local package. See
+  [getting started](install.qmd#what-is-needed).
+
+How it gets to half a second is in
+[why haddock-module is fast](haddock-module-speed.qmd).

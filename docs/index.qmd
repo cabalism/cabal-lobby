@@ -1,0 +1,54 @@
+---
+title: Introduction
+---
+
+Experimental external commands for cabal, waiting to be let in.
+
+Cabal runs an executable named `cabal-<command>` that is on the path when it
+is asked for `cabal <command>`. This is a place to try such commands out, with
+the hope that some will be taken on by
+[haskell/cabal](https://github.com/haskell/cabal). See cabal's
+[external commands][external-commands].
+
+## The commands
+
+| Command | What it does |
+|---|---|
+| [`cabal metadata`](metadata.qmd) | Prints what a project is made of, as JSON, for other tools to read. |
+| [`cabal api-diff`](api-diff.qmd) | Shows how the public API of a project's libraries changes between two commits. |
+| [`cabal haddock-module`](haddock-module.qmd) | Documents one module with Haddock, in about half a second. |
+
+The other two ask `cabal metadata` about the project. None of them is part of
+cabal, and only `cabal metadata` links one of cabal's libraries.
+
+## A quick look
+
+In a project, with the commands [installed](install.qmd):
+
+```
+$ cabal metadata
+```
+
+prints the packages and libraries of the project as one JSON document.
+
+```
+$ cabal api-diff --changelog
+```
+
+prints what has changed in the public API since the branch forked from
+`main`, ready to paste into a changelog entry.
+
+```
+$ cabal haddock-module --watch Data.Thing
+```
+
+documents the module `Data.Thing`, and again each time it is saved.
+
+## Status
+
+These are experiments. Each is tested on a small project with GHC 9.10, 9.12
+and 9.14 on Linux, and has been tried on the cabal repository itself with GHC
+9.14.1. See [what cabal could take on](for-cabal.qmd) for where they might
+go.
+
+[external-commands]: https://cabal.readthedocs.io/en/latest/external-commands.html
