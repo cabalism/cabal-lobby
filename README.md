@@ -59,4 +59,17 @@ The source is formatted with fourmolu, with the settings haskell/cabal uses:
 fourmolu -i */app
 ```
 
+## Package descriptions
+
+Each `.cabal` file is generated from the `package.dhall` beside it with
+[hpack-dhall], and both are committed. What the packages have in common is in
+`defaults.dhall`. After changing either, generate the `.cabal` files again:
+
+```
+for package in cabal-*/; do (cd $package && dhall-hpack-cabal); done
+```
+
+and format the `.dhall` files with `dhall format`.
+
 [external-commands]: https://cabal.readthedocs.io/en/latest/external-commands.html
+[hpack-dhall]: https://github.com/cabalism/hpack-dhall
