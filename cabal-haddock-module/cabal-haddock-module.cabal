@@ -11,7 +11,8 @@ description:
 license:       MPL-2.0
 license-file:  LICENSE
 author:        Phil de Joux
-maintainer:    Phil de Joux
+maintainer:    phil.dejoux@blockscope.com
+copyright:     © 2026 Phil de Joux, © 2026 Block Scope Limited
 category:      Distribution
 build-type:    Simple
 homepage:      https://github.com/cabalism/cabal-lobby
