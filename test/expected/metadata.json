@@ -14,10 +14,7 @@
             "base-<version>"
           ],
           "dependency-closure": [
-            "base-<version>",
-            "ghc-internal-<version>",
-            "ghc-prim-<version>",
-            "rts-<version>"
+            "base-<version>"
           ],
           "dist-dir": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1",
           "exposed-modules": [
@@ -44,10 +41,7 @@
             "base-<version>"
           ],
           "dependency-closure": [
-            "base-<version>",
-            "ghc-internal-<version>",
-            "ghc-prim-<version>",
-            "rts-<version>"
+            "base-<version>"
           ],
           "dist-dir": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/l/extras",
           "exposed-modules": [
@@ -71,10 +65,7 @@
             "base-<version>"
           ],
           "dependency-closure": [
-            "base-<version>",
-            "ghc-internal-<version>",
-            "ghc-prim-<version>",
-            "rts-<version>"
+            "base-<version>"
           ],
           "dist-dir": "<project>/dist-newstyle/build/<platform>/<compiler>/alpha-0.1/l/internal",
           "exposed-modules": [
@@ -106,10 +97,7 @@
           ],
           "dependency-closure": [
             "alpha-0.1-inplace",
-            "base-<version>",
-            "ghc-internal-<version>",
-            "ghc-prim-<version>",
-            "rts-<version>"
+            "base-<version>"
           ],
           "dist-dir": "<project>/dist-newstyle/build/<platform>/<compiler>/beta-0.1",
           "exposed-modules": [

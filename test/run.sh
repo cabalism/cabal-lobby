@@ -49,8 +49,9 @@ commit after
 
 # Take out what differs from one run or one machine to the next: where the
 # project is, the compiler and platform, the versions of the units that come
-# with the compiler, and the commits. Which units those are still depends on
-# the compiler, so metadata.json is as it is for GHC 9.14.
+# with the compiler, and the commits. Which units base depends on differs
+# from one compiler to the next, ghc-bignum and ghc-internal being two that
+# come and go, so those are taken out of the lists they follow base in.
 normalise() {
   sed -E \
     -e "s|$project|<project>|g" \
@@ -58,7 +59,8 @@ normalise() {
     -e 's|"abi": "[^"]*"|"abi": "<abi>"|' \
     -e 's|"id": "ghc-[^"]*"|"id": "<compiler>"|' \
     -e 's|"([a-z][a-z-]*)-[0-9][0-9.]*(-[0-9a-f]+)?"|"\1-<version>"|' \
-    -e 's|^API change from [0-9a-f]+ to [0-9a-f]+|API change from <from> to <to>|'
+    -e 's|^API change from [0-9a-f]+ to [0-9a-f]+|API change from <from> to <to>|' \
+    | sed -E -z 's/,\n *"(ghc-[a-z-]+|rts)-<version>"//g'
 }
 
 failed=0

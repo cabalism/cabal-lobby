@@ -11,16 +11,22 @@ concurrency:
 
 jobs:
   test:
+    name: test (GHC ${{ matrix.ghc }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Not GHC 9.8: its haddock documents a library that is already built
+        # from interface files that have no documentation in them, so there
+        # is nothing for the test of links to a dependency to find.
+        ghc: ["9.10.3", "9.12.4", "9.14.1"]
     steps:
     - uses: actions/checkout@v7
 
-    # One compiler: test/expected/metadata.json names the units that come
-    # with GHC 9.14.
     - uses: haskell-actions/setup@v2
       id: setup
       with:
-        ghc-version: "9.14.1"
+        ghc-version: ${{ matrix.ghc }}
         cabal-version: "3.18.2.0"
 
     # The plan says which dependencies there are, so it is the key they are

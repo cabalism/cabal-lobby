@@ -29,7 +29,13 @@ installs them, which has to be on the path.
 ## Status
 
 These are experiments. Each has been tried on the project in `test/fixture`
-and on the cabal repository itself, with one compiler, GHC 9.14.1, on Linux.
+with GHC 9.10, 9.12 and 9.14, and on the cabal repository itself with GHC
+9.14.1, all on Linux.
+
+With GHC 9.8, `cabal haddock` documents a library that is already built from
+its interface files, which have no documentation in them, and the pages come
+out empty. So `cabal haddock-module` has nothing there to link to for a local
+dependency.
 
 ## Testing
 
