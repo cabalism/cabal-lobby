@@ -1,6 +1,6 @@
 -- | Document one module of a local package with Haddock, in about a second.
 --
--- This is an external command of cabal: with the @cabal-haddock-module@
+-- This is an external command of cabal. With the @cabal-haddock-module@
 -- executable on the path, @cabal haddock-module@ runs it.
 --
 -- > cabal haddock-module Data.Thing
@@ -8,7 +8,7 @@
 --
 -- @cabal haddock@ documents a whole library, which has Haddock go through
 -- every module of it. This documents one module against the library as cabal
--- has built it: the module's siblings come from the built library and not
+-- has built it. The module's siblings come from the built library and not
 -- from their source, so Haddock only has to go through the one module,
 -- however many others it depends on.
 --
@@ -184,7 +184,7 @@ buildOptions opts =
 -- | A library of a local package, as @cabal metadata@ describes it.
 data Library = Library
   { libName :: String
-  -- ^ As cabal names it: @package@, or @package:sublibrary@.
+  -- ^ As cabal names it, either @package@ or @package:sublibrary@.
   , libPackage :: String
   , libSublibrary :: Maybe String
   , libSourceDir :: FilePath
@@ -207,9 +207,9 @@ key = Key.fromString
 -- What @cabal metadata@ says is kept, and used again for as long as it would
 -- say the same. Asking takes a fifth of a second, a good part of what it
 -- takes to document a module. It would say the same while it is asked with
--- the same options and nothing it goes by has changed since: the project
--- files, the @.cabal@ files of the local packages, and cabal's plan, which
--- cabal writes again when it plans something else.
+-- the same options and nothing it goes by has changed since it was asked.
+-- It goes by the project files, the @.cabal@ files of the local packages,
+-- and cabal's plan, which cabal writes again when it plans something else.
 metadata :: Options -> IO [Library]
 metadata opts = do
   kept <- keptMetadata
@@ -438,8 +438,8 @@ argumentsForOneModule scratch db built =
       | otherwise = flag : go rest
     go [] = []
 
-    -- Where to look for source: -i with a directory, or alone to forget the
-    -- directories so far. Other flags begin the same way.
+    -- Where to look for source is given by -i with a directory, or by -i
+    -- alone to forget the directories so far. Other flags begin the same way.
     isSourcePath flag =
       "-i" `isPrefixOf` flag
         && not (any (`isPrefixOf` flag) ["-ignore", "-interactive", "-instantiated"])
@@ -464,16 +464,16 @@ packageDbs [] = []
 -- When a module of the library imports one that isn't exposed, the library
 -- is registered with all its modules exposed.
 --
--- The database is kept and used again while it would be made the same: from
--- the same registrations, none of them changed since. Cabal registers a
--- local library once, after it first builds it, and again only after it
--- configures it again, so the library's own changes when its @.cabal@ file
--- does and not each time it is built. That registration has no hash of the
--- library's interface, on purpose, as the library changes under it. What is
--- in the library's modules is read from where it is built, which the
--- registration only names.
--- Making the database takes longer the more the library depends on, a fifth
--- of a second for thirty units.
+-- The database is kept and used again while it would be made the same. That
+-- is while it would be made from the same registrations and none of them has
+-- changed since the database was made. Cabal registers a local library once,
+-- after it first builds it, and again only after it configures it again, so
+-- the library's own changes when its @.cabal@ file does and not each time it
+-- is built. That registration has no hash of the library's interface, on
+-- purpose, as the library changes under it. What is in the library's modules
+-- is read from where it is built, which the registration only names. Making
+-- the database takes longer the more the library depends on, a fifth of a
+-- second for thirty units.
 smallDb :: FilePath -> FilePath -> Bool -> Built -> [String] -> IO FilePath
 smallDb ghcPkg dir exposeHidden built units = do
   registrations <- fmap concat . forM (builtUnitId built : units) $ \unit ->

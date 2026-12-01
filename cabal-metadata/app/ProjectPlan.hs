@@ -3,7 +3,7 @@
 -- | The local packages of a cabal project, as cabal sees them.
 --
 -- Whenever cabal plans a build it writes @plan.json@ into the cache of its
--- build directory. That file is cabal's interface for other tools: it lists
+-- build directory. That file is cabal's interface for other tools. It lists
 -- every unit of the plan, and for the units of local packages where their
 -- source is and where they are built. Reading it lets a tool leave it to
 -- cabal, and so to the project file, to say which packages there are.
@@ -57,8 +57,8 @@ data LocalLibrary = LocalLibrary
   -- ^ The ids of the units it depends on.
   }
 
--- | The name of a library as cabal writes it: @package@ for a main library
--- and @package:sublibrary@ for a sublibrary.
+-- | The name of a library as cabal writes it, which is @package@ for a main
+-- library and @package:sublibrary@ for a sublibrary.
 libraryName :: String -> Maybe String -> String
 libraryName package = maybe package ((package ++ ":") ++)
 
@@ -82,8 +82,8 @@ plan = withObject "plan" $ \o -> do
       , planDepends = Map.fromListWith (++) [(unitId, depends) | (unitId, depends, _) <- units]
       }
 
--- | A unit of the plan: its id, the ids of the units it depends on, and its
--- libraries if it is of a local package.
+-- | The id of a unit of the plan, the ids of the units it depends on, and
+-- its libraries if it is of a local package.
 --
 -- A package is built either one component to a unit, with a @component-name@
 -- and what it @depends@ on, or as a whole, with its @components@ in one unit

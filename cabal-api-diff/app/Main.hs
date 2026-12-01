@@ -1,14 +1,14 @@
 -- | Show how the public API of the libraries of a cabal project differs
 -- between two commits.
 --
--- This is an external command of cabal: with the @cabal-api-diff@ executable
+-- This is an external command of cabal. With the @cabal-api-diff@ executable
 -- on the path, @cabal api-diff@ runs it.
 --
 -- The API of a commit is taken from the Hoogle listing that
--- @cabal haddock --haddock-hoogle@ writes: a text file with every exported
--- declaration of every exposed module, with its type. This program makes that
--- listing for two versions of the source and compares them. Like @git diff@,
--- it takes up to two commits:
+-- @cabal haddock --haddock-hoogle@ writes. That is a text file with every
+-- exported declaration of every exposed module, with its type. This program
+-- makes that listing for two versions of the source and compares them. Like
+-- @git diff@, it takes up to two commits:
 --
 -- > cabal api-diff            -- from where the branch forked from master, to the working tree
 -- > cabal api-diff FROM       -- from a commit, to the working tree
@@ -22,9 +22,9 @@
 -- asked of @cabal metadata@. That is an external command of cabal, so the
 -- @cabal-metadata@ executable has to be on the path.
 --
--- The public API is what can be imported: the exposed and the reexported
--- modules of the main library and of each public sublibrary of the local
--- packages. That includes an exposed module that hides itself from the
+-- The public API is what can be imported. That is the exposed and the
+-- reexported modules of the main library and of each public sublibrary of the
+-- local packages. It includes an exposed module that hides itself from the
 -- documentation with @OPTIONS_HADDOCK hide@. A sublibrary is named as cabal
 -- names it, @package:sublibrary@.
 --
@@ -218,7 +218,7 @@ cabalOptions opts builddir =
 -- | A library of a local package, as @cabal metadata@ describes it.
 data Library = Library
   { libName :: String
-  -- ^ As cabal names it: @package@, or @package:sublibrary@.
+  -- ^ As cabal names it, either @package@ or @package:sublibrary@.
   , libPackage :: String
   , libPublic :: Bool
   , libHoogle :: FilePath
@@ -338,8 +338,8 @@ splitModules = Map.fromList . go . dropWhile (not . isModule) . lines
       where
         (body, next) = break isModule rest
 
--- | A listing of the modules that can be imported from a library: its
--- exposed modules, then its reexported modules under the names they are
+-- | A listing of the modules that can be imported from a library. Those are
+-- its exposed modules, then its reexported modules under the names they are
 -- reexported as. Each reexported module ends with a line that says where it
 -- is from. What is in it is known when it is from a local library.
 publicModules :: Map String (Map String [String]) -> Library -> [String]
@@ -586,7 +586,8 @@ source name ty
 -- what they reexport it from.
 type Reexports = Map String [(String, String)]
 
--- | The reexports of a listing: its modules that say where they are from.
+-- | The reexports of a listing, which are its modules that say where they
+-- are from.
 reexportsIn :: Listing -> Map String String
 reexportsIn = Map.mapMaybe $ listToMaybe . catMaybes . map (stripPrefix reexportOf) . Map.keys
 
@@ -619,7 +620,8 @@ display c
   | chOld c == [""] || chNew c == [""] = chName c -- data, class, instance and so on
   | otherwise = bare $ chName c
 
--- | The lines of a diff for a change: what it was, then what it is now.
+-- | The lines of a diff for a change, first what it was and then what it is
+-- now.
 diffLines :: Change -> [String]
 diffLines c = map ("- " ++) (declared $ chOld c) ++ map ("+ " ++) (declared $ chNew c)
   where

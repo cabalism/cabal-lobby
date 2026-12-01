@@ -2,7 +2,7 @@
 
 -- | Print what a cabal project is made of, as JSON, for other tools to read.
 --
--- This is an external command of cabal: with the @cabal-metadata@ executable
+-- This is an external command of cabal. With the @cabal-metadata@ executable
 -- on the path, @cabal metadata@ runs it. It stands in for a command that
 -- cabal doesn't have, the way @cargo metadata@ is for cargo, so that a tool
 -- needn't read cabal's plan or parse @.cabal@ files itself.
@@ -169,11 +169,11 @@ describedLibraries package file = do
 
 -- | The local library that a reexported module is from, which can be the
 -- library that reexports it. It is the library's own exposed module if it
--- has one of that name, and otherwise an exposed module of another library:
--- one of the same package, or a public one of another. That is narrowed to
--- the package when one is given. Nothing when the module is from a package
--- outside the project. Cabal doesn't allow a module that isn't exposed to be
--- reexported.
+-- has one of that name, and otherwise an exposed module of another library.
+-- The other library is one of the same package, or a public one of another
+-- package. That is narrowed to the package when one is given. Nothing when
+-- the module is from a package outside the project. Cabal doesn't allow a
+-- module that isn't exposed to be reexported.
 origin :: Map String (LocalLibrary, Described) -> String -> Reexport -> Maybe String
 origin libraries library r
   | within library && exposes library = Just library
