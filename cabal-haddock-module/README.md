@@ -93,7 +93,17 @@ depends on, after the library was last built. `cabal haddock` does that. It
 has the packages a library depends on built with their documentation, which
 are other units than the ones `cabal build` uses, and configures the local
 libraries again to use them. So going between `cabal haddock` and
-`cabal haddock-module` builds the local libraries again each time.
+`cabal haddock-module` builds the local libraries again each time, as going
+between `cabal haddock` and `cabal build` does.
+
+To avoid that, have `cabal haddock` leave the configuration alone:
+
+```
+cabal haddock --disable-documentation
+```
+
+It then documents the library without having the packages it depends on built
+with their documentation, so it links only to those that already have some.
 
 After a change to the module alone nothing is built. That is the usual case,
 of looking at the documentation being written, and a build then would compile

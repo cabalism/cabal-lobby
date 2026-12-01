@@ -121,7 +121,17 @@ haddock-module: building alpha
 documentation. Those are other units than the ones `cabal build` uses, and
 cabal configures the local libraries again to use them. So after
 `cabal haddock`, the next `cabal haddock-module` builds the local libraries
-again, and so does the next `cabal haddock` after that.
+again, and so does the next `cabal haddock` after that. Going between
+`cabal haddock` and `cabal build` does the same.
+
+To avoid that, have `cabal haddock` leave the configuration alone:
+
+```
+cabal haddock --disable-documentation
+```
+
+It then documents the library without having the packages it depends on built
+with their documentation, so it links only to those that already have some.
 :::
 
 After a change to the module alone nothing is built. That is the usual case,
