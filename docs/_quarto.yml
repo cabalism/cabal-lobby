@@ -27,6 +27,8 @@ website:
             text: cabal api-diff
           - href: haddock-module.qmd
             text: cabal haddock-module
+          - href: confine.qmd
+            text: cabal confine
       - section: Behind the commands
         contents:
           - href: haddock-module-speed.qmd

@@ -1,4 +1,5 @@
 packages:
   cabal-api-diff
+  cabal-confine
   cabal-haddock-module
   cabal-metadata

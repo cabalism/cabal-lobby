@@ -17,7 +17,7 @@ accept=false
 
 # The commands are external commands of cabal, so they go on the path.
 cd "$root"
-commands="cabal-metadata cabal-api-diff cabal-haddock-module"
+commands="cabal-metadata cabal-api-diff cabal-haddock-module cabal-confine"
 cabal build -v0 $commands
 for command in $commands; do
   PATH="$(dirname "$(cabal list-bin -v0 "$command")"):$PATH"
@@ -258,6 +258,39 @@ if ! $accept; then
     echo "OK haddock-module --watch"
   else
     echo "FAIL haddock-module --watch"
+    cat "$log"
+    failed=1
+  fi
+fi
+
+# confine has a command build in the directory of its partition. With
+# --print it says what it would run. The options of the command, and what
+# follows --, are passed on as they are.
+confines() {
+  cabal confine --print haddock alpha
+  cabal confine --print v2-haddock --haddock-hoogle alpha
+  cabal confine --print haddock-project --hackage
+  cabal confine --print repl alpha -- --builddir elsewhere
+  cabal confine --print build all
+  cabal confine --print --partition profiled build --enable-profiling all
+  cabal confine --print haddock --builddir=elsewhere alpha
+  cabal confine --print run tool -- --builddir=elsewhere
+}
+check confine-print.txt confines
+
+# Confined, cabal haddock documents a library in a build directory of its
+# own and doesn't have cabal configure the library again in the usual one.
+if ! $accept; then
+  (cd "$project" && cabal build -v0 alpha:lib:alpha) > /dev/null 2> "$log"
+  touch "$work/before"
+  sleep 1
+  (cd "$project" && cabal confine haddock -v0 alpha:lib:alpha) > /dev/null 2> "$log"
+  page=$(find "$project/dist-newstyle-haddock" -name Alpha.html 2> /dev/null | head -1)
+  again=$(find "$project/dist-newstyle/build" -path '*alpha-0.1/setup-config' -newer "$work/before")
+  if [ -n "$page" ] && [ -z "$again" ]; then
+    echo "OK confine keeps haddock out of the usual build directory"
+  else
+    echo "FAIL confine: page: ${page:-none}, configured again: ${again:-no}"
     cat "$log"
     failed=1
   fi

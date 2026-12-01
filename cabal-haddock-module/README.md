@@ -96,7 +96,26 @@ libraries again to use them. So going between `cabal haddock` and
 `cabal haddock-module` builds the local libraries again each time, as going
 between `cabal haddock` and `cabal build` does.
 
-To avoid that, have `cabal haddock` leave the configuration alone:
+To avoid that, give `cabal haddock` a build directory of its own.
+
+```
+cabal haddock --builddir=dist-newstyle-haddock
+```
+
+`cabal haddock` then configures and builds the local libraries its way
+there, and leaves `dist-newstyle` to `cabal build` and
+`cabal haddock-module`. The libraries are built twice, once in each
+directory, and neither command has the other build them again.
+`cabal haddock-module` doesn't link to pages that were written in the other
+directory.
+
+[`cabal confine`](../cabal-confine) does this for you.
+
+```
+cabal confine haddock
+```
+
+Or have `cabal haddock` leave the configuration alone.
 
 ```
 cabal haddock --disable-documentation
@@ -104,6 +123,8 @@ cabal haddock --disable-documentation
 
 It then documents the library without having the packages it depends on built
 with their documentation, so it links only to those that already have some.
+Only the flag does this. `documentation: False` in a project file doesn't
+stop `cabal haddock` turning documentation on.
 
 After a change to the module alone nothing is built. That is the usual case,
 of looking at the documentation being written, and a build then would compile

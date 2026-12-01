@@ -10,7 +10,7 @@ The commands aren't on Hackage. From a checkout of the
 ```
 $ git clone https://github.com/cabalism/cabal-lobby
 $ cd cabal-lobby
-$ cabal install cabal-metadata cabal-api-diff cabal-haddock-module
+$ cabal install cabal-metadata cabal-api-diff cabal-haddock-module cabal-confine
 ```
 
 That puts the executables where cabal installs them, which has to be on the

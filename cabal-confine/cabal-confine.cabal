@@ -1,0 +1,42 @@
+cabal-version: 3.0
+
+-- This file has been generated from package.dhall by hpack version 0.39.6.
+--
+-- see: https://github.com/sol/hpack
+
+name:           cabal-confine
+version:        0.1.0.0
+synopsis:       Run a cabal command in a build directory of its own
+description:    An external command of cabal. With the @cabal-confine@ executable on the
+                path, @cabal confine@ runs another cabal command in a build directory of
+                its own, so that it doesn't have the commands that use the usual one
+                configure and build the project again.
+category:       Distribution
+homepage:       https://github.com/cabalism/cabal-lobby#readme
+bug-reports:    https://github.com/cabalism/cabal-lobby/issues
+author:         Phil de Joux
+maintainer:     phil.dejoux@blockscope.com
+copyright:      © 2026 Phil de Joux, © 2026 Block Scope Limited
+license:        MPL-2.0
+license-file:   LICENSE
+build-type:     Simple
+tested-with:
+    GHC ==9.10.3 || ==9.12.4 || ==9.14.1
+extra-doc-files:
+    README.md
+
+source-repository head
+  type: git
+  location: https://github.com/cabalism/cabal-lobby
+  subdir: cabal-confine
+
+executable cabal-confine
+  main-is: Main.hs
+  hs-source-dirs:
+      app
+  ghc-options: -Wall
+  build-depends:
+      base >=4.20 && <5
+    , optparse-applicative >=0.18 && <0.20
+    , process ==1.6.*
+  default-language: GHC2021

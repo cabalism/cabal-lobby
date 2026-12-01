@@ -17,9 +17,11 @@ the hope that some will be taken on by
 | [`cabal metadata`](metadata.qmd) | Prints what a project is made of, as JSON, for other tools to read. |
 | [`cabal api-diff`](api-diff.qmd) | Shows how the public API of a project's libraries changes between two commits. |
 | [`cabal haddock-module`](haddock-module.qmd) | Documents one module with Haddock, in about half a second. |
+| [`cabal confine`](confine.qmd) | Runs a cabal command in a build directory of its own. |
 
-The other two ask `cabal metadata` about the project. None of them is part of
-cabal, and only `cabal metadata` links one of cabal's libraries.
+`cabal api-diff` and `cabal haddock-module` ask `cabal metadata` about the
+project. None of them is part of cabal, and only `cabal metadata` links one
+of cabal's libraries.
 
 ## A quick look
 

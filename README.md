@@ -13,14 +13,15 @@ the hope that some will be taken on by
 | [`cabal metadata`](cabal-metadata) | Prints what a project is made of, as JSON, for other tools to read. |
 | [`cabal api-diff`](cabal-api-diff) | Shows how the public API of a project's libraries changes between two commits. |
 | [`cabal haddock-module`](cabal-haddock-module) | Documents one module with Haddock, in about a second. |
+| [`cabal confine`](cabal-confine) | Runs a cabal command in a build directory of its own. |
 
-The other two ask `cabal metadata` about the project, so they need it
-installed too.
+`cabal api-diff` and `cabal haddock-module` ask `cabal metadata` about the
+project, so they need it installed too.
 
 ## Installing
 
 ```
-cabal install cabal-metadata cabal-api-diff cabal-haddock-module
+cabal install cabal-metadata cabal-api-diff cabal-haddock-module cabal-confine
 ```
 
 from a checkout of this repository. That puts the executables where cabal

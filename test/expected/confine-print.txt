@@ -1,0 +1,8 @@
+cabal haddock '--builddir=dist-newstyle-haddock' alpha
+cabal v2-haddock '--builddir=dist-newstyle-haddock' --haddock-hoogle alpha
+cabal haddock-project '--builddir=dist-newstyle-haddock' --hackage
+cabal repl '--builddir=dist-newstyle-repl' alpha -- --builddir elsewhere
+cabal build all
+cabal build '--builddir=dist-newstyle-profiled' --enable-profiling all
+cabal haddock '--builddir=elsewhere' alpha
+cabal run tool -- '--builddir=elsewhere'
