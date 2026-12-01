@@ -80,6 +80,13 @@ module has changed since it was last built: another source file of the
 library or of a local library it depends on, a `.cabal` file of theirs, or the
 project file. It says so when it builds.
 
+It is built, too, when cabal has configured the library, or a local library it
+depends on, after the library was last built. `cabal haddock` does that. It
+has the packages a library depends on built with their documentation, which
+are other units than the ones `cabal build` uses, and configures the local
+libraries again to use them. So going between `cabal haddock` and
+`cabal haddock-module` builds the local libraries again each time.
+
 After a change to the module alone nothing is built. That is the usual case,
 of looking at the documentation being written, and a build then would compile
 the module and every module that depends on it only for haddock to go through

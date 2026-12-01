@@ -324,9 +324,17 @@ splitOn separator s = case break (== separator) s of
 -- as it is built. So a change to the module alone doesn't call for a build,
 -- which would compile it and every module that depends on it only for
 -- haddock to go through it again. What does is a change to anything else
--- that goes into the library since it was last built: the other source files
--- of it and of the local libraries it depends on, their @.cabal@ files, and
--- the project files.
+-- that goes into the library since it was last built. That is the library's
+-- other source files, the source files of the local libraries it depends
+-- on, the @.cabal@ files of all of those libraries, and the project files.
+--
+-- A build is also needed when cabal has configured the library, or a local
+-- library it depends on, after the library was last built. Another command
+-- can do that with nothing changed in the source. For one, @cabal haddock@
+-- has the packages a library depends on built with their documentation,
+-- which are other units than the ones @cabal build@ uses, and configures the
+-- local libraries again to use them. What is registered then no longer goes
+-- with the plan that @cabal metadata@ reads.
 --
 -- When it was last built is the later of two times. One is that of its build
 -- information, which cabal writes as it starts to build. The other is that
@@ -342,12 +350,14 @@ needsBuild opts libraries library source = do
       checked <- doesFileExist $ buildStamp library
       built <- fmap maximum . traverse getModificationTime $ libBuildInfo library : [buildStamp library | checked]
       sources <- concat <$> traverse sourcesOf (library : dependedOn)
-      present <- filterM doesFileExist $ map libCabalFile (library : dependedOn) ++ projectFiles
+      present <- filterM doesFileExist $ map libCabalFile (library : dependedOn) ++ projectFiles ++ map configured (library : dependedOn)
       let inputs = filter (not . equalFilePath source) sources ++ present
       anyM (fmap (> built) . getModificationTime) inputs
   where
     dependedOn = [l | l <- libraries, libUnitId l `elem` libClosure library]
     projectFiles = projectFilesOf opts
+    -- What cabal writes when it configures a library.
+    configured l = takeDirectory (libBuildInfo l) </> "setup-config"
     sourcesOf l = concat <$> traverse (sourceFilesUnder . (libSourceDir l </>)) (libSourceDirs l)
 
     anyM _ [] = pure False

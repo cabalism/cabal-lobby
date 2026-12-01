@@ -111,7 +111,8 @@ compiler, other than `base`, left out of each `dependency-closure`.
   conditionals. So a module that is exposed only with some flag or on some
   platform is listed whatever the flags and platform are.
 - It links the `Cabal-syntax` library to read `.cabal` files. A package that
-  needs a newer `Cabal-syntax` than this was built with can't be read.
+  needs a newer `Cabal-syntax` than `cabal-metadata` was built with can't be
+  read.
 
 ## How it works
 

@@ -149,6 +149,11 @@ if ! $accept; then
   builds yes "builds when a library it depends on has changed" Beta
   touch "$project/libs/beta/beta.cabal"
   builds yes "builds when the .cabal file has changed" Beta
+  # As when another command, such as cabal haddock, has had cabal configure
+  # a library again.
+  touch "$project/dist-newstyle/build/"*/*/alpha-0.1/setup-config
+  builds yes "builds when a library it depends on has been configured again" Beta
+  builds no "doesn't build again after that" Beta
 fi
 
 # It links to the documentation of a package the module's library depends

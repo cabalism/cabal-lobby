@@ -6,8 +6,8 @@ title: cabal haddock-module
 in about half a second.
 
 `cabal haddock` documents a whole library, which has Haddock go through every
-module of it. This is for looking at the documentation of the module being
-worked on.
+module of it. `cabal haddock-module` is for looking at the documentation of
+the module being worked on.
 
 It needs [`cabal metadata`](metadata.qmd).
 
@@ -90,13 +90,24 @@ module has changed since it was last built:
 
 - another source file of the library, or of a local library it depends on,
 - a `.cabal` file of theirs,
-- the project file.
+- the project file,
+- cabal having configured the library, or a local library it depends on.
 
 It says so when it builds:
 
 ```
 haddock-module: building alpha
 ```
+
+::: {.callout-warning}
+## Going between `cabal haddock` and `cabal haddock-module`
+
+`cabal haddock` has the packages a library depends on built with their
+documentation. Those are other units than the ones `cabal build` uses, and
+cabal configures the local libraries again to use them. So after
+`cabal haddock`, the next `cabal haddock-module` builds the local libraries
+again, and so does the next `cabal haddock` after that.
+:::
 
 After a change to the module alone nothing is built. That is the usual case,
 of looking at the documentation being written, and a build then would compile

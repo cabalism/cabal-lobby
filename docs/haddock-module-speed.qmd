@@ -3,7 +3,7 @@ title: Why haddock-module is fast
 ---
 
 Being fast is the point of [`cabal haddock-module`](haddock-module.qmd). This
-is where the time went and what was done about it.
+page says where the time went and what was done about it.
 
 ## How long it takes
 
@@ -109,6 +109,6 @@ it links neither `Cabal` nor `cabal-install`.
 
 There are two earlier attempts in a fork of cabal, neither raised as a pull
 request: `cabal haddock <module>` built into cabal, and a
-`cabal-haddock-module` that links cabal's libraries. This one came after, to
-see whether `cabal metadata` and the build information are enough to do
+`cabal-haddock-module` that links cabal's libraries. The one here came after,
+to see whether `cabal metadata` and the build information are enough to do
 without linking them. They are.
