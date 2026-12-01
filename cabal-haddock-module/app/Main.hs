@@ -718,3 +718,4 @@ main = do
     description =
       O.fullDesc
         <> O.progDesc "Document one module of a local package with Haddock, against the library as it is built"
+        <> O.footer "The library is built with --enable-build-info, which is a change of configuration. To have cabal build do the same, and so not build the library again, set `build-info: True` for the project, in cabal.project, cabal.project.local or a file one of them imports."

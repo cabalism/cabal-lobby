@@ -41,10 +41,18 @@ writes when it builds with `--enable-build-info`, and builds the library that
 way first. Turning that on is a change of configuration. So the first run for
 a library configures and builds it again, and so does an ordinary
 `cabal build` after it. To have both build the same way, turn it on for the
-project, in `cabal.project.local`:
+project:
 
 ```
 build-info: True
+```
+
+That can go in `cabal.project`, in `cabal.project.local`, or in a file that
+one of them imports. To turn it on for every project, the line for cabal's
+own configuration file, `~/.config/cabal/config`, is different:
+
+```
+build-info: enable-build-info
 ```
 
 ## Watching

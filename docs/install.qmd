@@ -63,3 +63,11 @@ $ cabal haddock-module Some.Module
 
 The first builds nothing. The other two build the libraries of the project,
 `cabal api-diff` in a build directory of its own.
+
+::: {.callout-tip}
+## Before `cabal haddock-module`
+
+Set `build-info: True` for the project first, so that it and `cabal build`
+build the libraries the same way. See
+[before the first run](haddock-module.qmd#before-the-first-run).
+:::

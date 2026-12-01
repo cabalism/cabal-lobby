@@ -49,13 +49,28 @@ library that way first. Turning that on is a change of configuration. So the
 first run for a library configures and builds it again, and so does an
 ordinary `cabal build` after it.
 
-To have both build the same way, turn it on for the project, in
-`cabal.project.local`:
+To have both build the same way, turn it on for the project:
 
 ```
 build-info: True
 ```
 :::
+
+That line can go in any of these:
+
+| Where | For |
+|---|---|
+| `cabal.project` | Everyone who builds the project. |
+| `cabal.project.local` | Your own builds of the project. |
+| A file one of those imports | Whoever the importing file is for. |
+
+To turn it on for every project you build, the line for cabal's own
+configuration file, `~/.config/cabal/config`, is different. `True` isn't
+accepted there.
+
+```
+build-info: enable-build-info
+```
 
 ## Watching
 
